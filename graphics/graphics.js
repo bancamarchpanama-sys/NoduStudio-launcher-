@@ -7,9 +7,11 @@ import { mountFabricEditor, photopeaPngBytes } from './fabric-editor.js';
 const WORKSPACE_KEY = 'graphics_workspace_v1';
 const WEB_WORKSPACE_KEY = 'graphics_web_workspace_v1';
 const SETTINGS_KEY = 'graphics_settings_v1';
+const RECOVERY_KEY = 'graphics_recovery_v1';
 const DEFAULT_WIDTH = 960, DEFAULT_HEIGHT = 640, MAX_DIMENSION = 2048, MAX_LAYERS = 20;
 const MAX_ARCHIVE_SIZE = 60_000_000;
 const MAX_HISTORY_STATES = 4, MAX_HISTORY_BYTES = 24_000_000;
+const MAX_RECOVERY_VERSIONS = 5, MAX_RECOVERY_BYTES = 24_000_000;
 const PHOTOPEA_ORIGIN = 'https://www.photopea.com';
 const TOOLS = [
   ['move', 'Mover'], ['select', 'Selección'], ['brush', 'Pincel'], ['eraser', 'Borrador'], ['gradient', 'Degradado'], ['line', 'Línea'], ['rect', 'Rectángulo'], ['ellipse', 'Elipse'],
@@ -92,6 +94,34 @@ export function validarAjustesGraphics(value = {}) {
   if (!['sans-serif', 'serif', 'monospace', 'cursive'].includes(settings.font)) settings.font = DEFAULT_SETTINGS.font;
   if (!['checkerboard', 'plain', 'dark'].includes(settings.background)) settings.background = DEFAULT_SETTINGS.background;
   return settings;
+}
+
+export function validarWorkspaceLocal(data) {
+  return !!data && data.version === 1 && Number.isInteger(data.width) && Number.isInteger(data.height) &&
+    data.width >= 16 && data.height >= 16 && data.width <= MAX_DIMENSION && data.height <= MAX_DIMENSION &&
+    typeof data.title === 'string' && data.title.length <= 80 && Array.isArray(data.layers) &&
+    data.layers.length > 0 && data.layers.length <= MAX_LAYERS &&
+    data.layers.every(layer => layer && typeof layer.name === 'string' && layer.name.length <= 60 &&
+      typeof layer.png === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(layer.png) &&
+      layer.png.length <= 16_000_000 && typeof layer.visible === 'boolean' &&
+      Number.isFinite(layer.opacity) && layer.opacity >= 0 && layer.opacity <= 1 &&
+      BLEND_MODES.includes(layer.blendMode));
+}
+
+export function agregarVersionGraphics(versions, snapshot, now = Date.now()) {
+  const historico = Array.isArray(versions) ? versions.filter(entry => entry && Number.isSafeInteger(entry.id) &&
+    Number.isFinite(entry.createdAt) && entry.snapshot && typeof entry.snapshot === 'object').slice(0, MAX_RECOVERY_VERSIONS) : [];
+  const snapshotJson = JSON.stringify(snapshot);
+  if (snapshotJson.length > MAX_RECOVERY_BYTES) return { versions: historico, added: false, reason: 'too-large' };
+  if (historico[0] && JSON.stringify(historico[0].snapshot) === snapshotJson) {
+    return { versions: historico, added: false, reason: 'unchanged' };
+  }
+  const id = Math.max(now, historico.reduce((latest, entry) => Math.max(latest, entry.id + 1), 0));
+  const entry = { id, createdAt: id, snapshot };
+  if (JSON.stringify(entry).length > MAX_RECOVERY_BYTES) return { versions: historico, added: false, reason: 'too-large' };
+  const next = [entry, ...historico];
+  while (next.length > MAX_RECOVERY_VERSIONS || next.reduce((total, item) => total + JSON.stringify(item).length, 0) > MAX_RECOVERY_BYTES) next.pop();
+  return { versions: next, added: true, reason: null };
 }
 
 export default {
@@ -183,6 +213,7 @@ export default {
           <aside class="graphics-tools" aria-label="${esc(t('Herramientas'))}">
             <h2>${esc(t('Herramientas'))}</h2>
             <div class="graphics-history"><button class="btn" type="button" data-action="undo" title="Ctrl/Cmd+Z" disabled>${esc(t('Deshacer'))}</button><button class="btn" type="button" data-action="redo" title="Ctrl/Cmd+Y" disabled>${esc(t('Rehacer'))}</button></div>
+            <div class="graphics-recovery"><button class="btn" type="button" data-action="save-recovery">${esc(t('Crear punto de recuperación'))}</button><button class="btn" type="button" data-action="show-recovery">${esc(t('Versiones guardadas'))}</button></div>
             <div class="graphics-tool-list">${TOOLS.map(([id, label]) => `<button type="button" class="graphics-tool" data-action="tool" data-tool="${id}" aria-pressed="${id === tool}">${esc(t(label))}</button>`).join('')}</div>
             <label class="graphics-control">${esc(t('Color'))}<input type="color" data-color value="${color}"></label>
             <label class="graphics-control">${esc(t('Color final del degradado'))}<input type="color" data-gradient-color value="${gradientColor}"></label>
@@ -421,17 +452,87 @@ export default {
       }
 
       async function persist() {
-        await datos.kvSet(WORKSPACE_KEY, {
+        const workspace = {
           version: 1, width, height, title,
           layers: layers.map(layer => ({
             name: layer.name, visible: layer.visible, opacity: layer.opacity, blendMode: layer.blendMode,
             png: layer.canvas.toDataURL('image/png')
           }))
-        });
+        };
+        await datos.kvSet(WORKSPACE_KEY, workspace);
         savedAsset = null;
         const savedPanel = el.querySelector('[data-saved]');
         if (savedPanel) savedPanel.hidden = true;
-        setStatus(t('El dibujo se guarda automáticamente en este dispositivo.'));
+        setStatus(t('Guardado automáticamente en este dispositivo · {hora}').replace('{hora}', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+      }
+      async function puntosRecuperacion() {
+        const entries = await datos.kvGet(RECOVERY_KEY, []);
+        return Array.isArray(entries) ? entries.filter(entry => Number.isSafeInteger(entry?.id) &&
+          Number.isFinite(entry.createdAt) && validarWorkspaceLocal(entry.snapshot?.workspace) &&
+          typeof entry.snapshot.web?.html === 'string' && entry.snapshot.web.html.length <= 180_000 &&
+          typeof entry.snapshot.web.css === 'string' && entry.snapshot.web.css.length <= 180_000 &&
+          typeof entry.snapshot.web.tailwind === 'boolean' &&
+          Number.isInteger(entry.snapshot.activeIndex) && entry.snapshot.activeIndex >= 0 &&
+          entry.snapshot.activeIndex < entry.snapshot.workspace.layers.length &&
+          Number.isSafeInteger(entry.snapshot.nextId) && entry.snapshot.nextId > 0) : [];
+      }
+      async function crearPuntoRecuperacion() {
+        await persist();
+        const workspace = await datos.kvGet(WORKSPACE_KEY, null);
+        const snapshot = {
+          workspace, activeIndex: Math.max(0, layers.findIndex(layer => layer.id === activeId)), nextId,
+          web: { html: webHtml, css: webCss, tailwind: useTailwind }
+        };
+        const current = await puntosRecuperacion();
+        const result = agregarVersionGraphics(current, snapshot);
+        if (result.reason === 'too-large') {
+          setStatus(t('El documento supera el límite para crear un punto de recuperación. Exporta el proyecto ZIP.'), true);
+          return false;
+        }
+        if (result.added) {
+          await datos.kvSet(RECOVERY_KEY, result.versions);
+          setStatus(t('Punto de recuperación guardado.'));
+        } else setStatus(t('No hay cambios desde el último punto de recuperación.'));
+        return true;
+      }
+      async function mostrarPuntosRecuperacion() {
+        const versions = await puntosRecuperacion();
+        const html = versions.length
+          ? `<div class="graphics-recovery-list">${versions.map(entry => `<div class="graphics-recovery-item"><span><b>${esc(entry.snapshot.workspace.title || t('Mi creación'))}</b><small>${esc(new Date(entry.createdAt).toLocaleString())} · ${Math.ceil(JSON.stringify(entry.snapshot).length / 1024)} KB</small></span><button class="btn" type="button" data-recovery-id="${entry.id}">${esc(t('Restaurar'))}</button></div>`).join('')}</div>`
+          : `<p class="vacio">${esc(t('Aún no hay puntos de recuperación guardados.'))}</p>`;
+        const sheet = app.use('ui').hoja({ titulo: t('Versiones locales de Graphics'), html });
+        sheet.el.addEventListener('click', async event => {
+          const button = event.target.closest('[data-recovery-id]');
+          if (!button) return;
+          button.disabled = true;
+          try {
+            const entry = versions.find(item => item.id === Number(button.dataset.recoveryId));
+            if (!entry || !await app.use('ui').confirmar(
+              t('¿Restaurar esta versión? El documento actual se guardará antes de reemplazarlo.'),
+              t('Restaurar'), true
+            )) return;
+            if (!(await crearPuntoRecuperacion())) return;
+            const saved = entry.snapshot, workspace = saved.workspace;
+            webHtml = saved.web.html; webCss = saved.web.css; useTailwind = saved.web.tailwind;
+            el.querySelector('[data-web-html]').value = webHtml;
+            el.querySelector('[data-web-css]').value = webCss;
+            el.querySelector('[data-tailwind]').checked = useTailwind;
+            const state = {
+              width: workspace.width, height: workspace.height, title: workspace.title,
+              activeId: saved.activeIndex + 1, nextId: saved.nextId,
+              layers: workspace.layers.map((layer, index) => ({ id: index + 1, ...layer }))
+            };
+            await restoreHistory(state);
+            await saveWebLocal();
+            updateWebPreview();
+            sheet.cerrar();
+            setStatus(t('Punto de recuperación restaurado.'));
+          } catch (error) {
+            fail(error, 'No se pudo restaurar el punto de recuperación.');
+          } finally {
+            if (button.isConnected) button.disabled = false;
+          }
+        });
       }
       const saveLocal = () => persist().catch(error => fail(error, 'No se pudo guardar el dibujo en este dispositivo'));
       function updateWebPreview() {
@@ -440,6 +541,7 @@ export default {
         preview.srcdoc = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}">${tailwind}<style>${webCss.replace(/<\/style/gi, '<\\/style')}</style></head><body>${webHtml}</body></html>`;
       }
       const saveWebLocal = () => datos.kvSet(WEB_WORKSPACE_KEY, { html: webHtml, css: webCss, tailwind: useTailwind })
+        .then(() => setWebStatus(t('Editor web guardado automáticamente · {hora}').replace('{hora}', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))))
         .catch(error => { console.error('[graphics] no se pudo guardar el editor web', error); setWebStatus(t('No se pudo guardar el editor web'), true); app.toast(t('No se pudo guardar el editor web')); });
       let webSaveTimer;
       const scheduleWebSave = () => {
@@ -845,6 +947,7 @@ export default {
             candidateLayers.push(layer);
           } finally { URL.revokeObjectURL(url); }
         }
+        if (!(await crearPuntoRecuperacion())) return;
         rememberHistory();
         width = manifest.width; height = manifest.height; title = manifest.title;
         layers = candidateLayers; nextId = candidateId;
@@ -922,6 +1025,7 @@ export default {
         const url = URL.createObjectURL(new Blob([example.svg], { type: 'image/svg+xml' }));
         try {
           const image = await loadImage(url);
+          if (!(await crearPuntoRecuperacion())) return;
           rememberHistory();
           width = DEFAULT_WIDTH; height = DEFAULT_HEIGHT; title = example.title;
           layers = []; nextId = 1;
@@ -941,6 +1045,7 @@ export default {
       }
 
       async function nuevaCreacion() {
+        if (!(await crearPuntoRecuperacion())) return;
         rememberHistory();
         width = preferences.width; height = preferences.height; title = t('Mi creación');
         layers = []; nextId = 1; selection = null; floating = null;
@@ -1009,6 +1114,12 @@ export default {
             case 'undo':
             case 'redo':
               await travelHistory(button.dataset.action); break;
+            case 'save-recovery':
+              button.disabled = true;
+              try { await crearPuntoRecuperacion(); } finally { button.disabled = false; }
+              break;
+            case 'show-recovery':
+              await mostrarPuntosRecuperacion(); break;
             case 'add-layer':
               if (layers.length >= MAX_LAYERS) { setStatus(t('Has alcanzado el límite de capas'), true); return; }
               rememberHistory();
