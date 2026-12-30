@@ -1,5 +1,6 @@
 /** Traducción al idioma «ja». Clave = texto en español. Lo que falte se muestra en español; idiomas.faltan() lista lo pendiente. */
 export default {
+ "En móvil, el lienzo aparece antes que los controles y las capas; la barra de modos se desplaza de forma independiente para mantener la página dentro de la pantalla.": "モバイルでは、キャンバスをツールやレイヤーより先に表示します。モードバーは独立してスクロールし、ページが画面幅からはみ出さないようにします。",
  "IDE": "IDE",
  "Crear punto de recuperación": "復元ポイントを作成",
  "Versiones guardadas": "保存済みバージョン",

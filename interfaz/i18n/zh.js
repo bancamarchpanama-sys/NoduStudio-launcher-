@@ -1,5 +1,6 @@
 /** Traducción al idioma «zh». Clave = texto en español. Lo que falte se muestra en español; idiomas.faltan() lista lo pendiente. */
 export default {
+ "En móvil, el lienzo aparece antes que los controles y las capas; la barra de modos se desplaza de forma independiente para mantener la página dentro de la pantalla.": "在移动设备上，画布显示在工具和图层之前；模式栏可独立滚动，确保页面宽度不超出屏幕。",
  "IDE": "IDE",
  "Crear punto de recuperación": "创建恢复点",
  "Versiones guardadas": "已保存的版本",

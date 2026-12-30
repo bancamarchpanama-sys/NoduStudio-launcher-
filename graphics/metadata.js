@@ -1,6 +1,7 @@
-export const GRAPHICS_VERSION = '0.8.0 Alpha';
+export const GRAPHICS_VERSION = '0.8.1 Alpha';
 export const GRAPHICS_CHANGES = {
   added: [
+    'En móvil, el lienzo aparece antes que los controles y las capas; la barra de modos se desplaza de forma independiente para mantener la página dentro de la pantalla.',
     'Crear punto de recuperación y Versiones guardadas conservan hasta cinco versiones locales del lienzo y editor web; al restaurar, el estado actual se guarda primero. No se sincronizan con Firestore.',
     'Herramientas de selección y movimiento por píxeles, formas rellenas, opacidad de pincel, tipografía y modos de fusión por capa.',
     'Filtros de brillo, contraste, saturación y tono, zoom del lienzo y ajustes de Graphics separados de los del IDE.',

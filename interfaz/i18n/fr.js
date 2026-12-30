@@ -1,5 +1,6 @@
 /** Traducción al idioma «fr». Clave = texto en español. Lo que falte se muestra en español; idiomas.faltan() lista lo pendiente. */
 export default {
+ "En móvil, el lienzo aparece antes que los controles y las capas; la barra de modos se desplaza de forma independiente para mantener la página dentro de la pantalla.": "Sur mobile, le canevas apparaît avant les commandes et les calques ; la barre des modes défile indépendamment pour garder la page dans l’écran.",
  "IDE": "IDE",
  "Crear punto de recuperación": "Créer un point de récupération",
  "Versiones guardadas": "Versions enregistrées",

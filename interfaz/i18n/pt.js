@@ -1,5 +1,6 @@
 /** Traducción al idioma «pt». Clave = texto en español. Lo que falte se muestra en español; idiomas.faltan() lista lo pendiente. */
 export default {
+ "En móvil, el lienzo aparece antes que los controles y las capas; la barra de modos se desplaza de forma independiente para mantener la página dentro de la pantalla.": "No telemóvel, a tela aparece antes dos controlos e das camadas; a barra de modos desloca-se de forma independente para manter a página dentro do ecrã.",
  "IDE": "IDE",
  "Crear punto de recuperación": "Criar ponto de recuperação",
  "Versiones guardadas": "Versões salvas",

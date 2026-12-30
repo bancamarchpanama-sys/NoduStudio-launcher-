@@ -1,5 +1,6 @@
 /** Traducción al idioma «de». Clave = texto en español. Lo que falte se muestra en español; idiomas.faltan() lista lo pendiente. */
 export default {
+ "En móvil, el lienzo aparece antes que los controles y las capas; la barra de modos se desplaza de forma independiente para mantener la página dentro de la pantalla.": "Auf Mobilgeräten erscheint die Leinwand vor Werkzeugen und Ebenen. Die Modusleiste scrollt separat, damit die Seite auf den Bildschirm passt.",
  "IDE": "IDE",
  "Crear punto de recuperación": "Wiederherstellungspunkt erstellen",
  "Versiones guardadas": "Gespeicherte Versionen",
