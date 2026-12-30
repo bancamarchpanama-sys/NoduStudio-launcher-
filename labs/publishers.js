@@ -86,6 +86,30 @@ export async function createNetlifySite({ token, name }, fetcher = globalThis.fe
   return { id: String(site.id), url: String(site.ssl_url || site.url || '') };
 }
 
+export async function inspectNetlifySite({ token, siteId }, fetcher = globalThis.fetch) {
+  const id = String(siteId || '').trim();
+  if (!String(token || '').trim()) fail('Introduce un token para consultar el estado.');
+  if (!/^[A-Za-z0-9-]{4,80}$/.test(id)) fail('Introduce un Site ID de Netlify válido.');
+  const site = await requestJson(fetcher, `${NETLIFY_API}/sites/${encodeURIComponent(id)}`, String(token).trim(), 'Netlify');
+  if (!site?.id) fail('Netlify no devolvió el estado del sitio.');
+  const deploy = site.published_deploy || {};
+  return {
+    id: String(site.id),
+    siteUrl: String(site.ssl_url || site.url || ''),
+    customDomain: String(site.custom_domain || ''),
+    deploy: {
+      id: String(deploy.id || ''),
+      state: String(deploy.state || 'unknown'),
+      errorMessage: String(deploy.error_message || ''),
+      deployUrl: String(deploy.ssl_url || deploy.deploy_url || ''),
+      updatedAt: String(deploy.published_at || deploy.created_at || '')
+    },
+    dashboardUrl: `https://app.netlify.com/sites/${encodeURIComponent(id)}/overview`,
+    domainsUrl: `https://app.netlify.com/sites/${encodeURIComponent(id)}/domain-management`,
+    environmentUrl: `https://app.netlify.com/sites/${encodeURIComponent(id)}/configuration/env`
+  };
+}
+
 export async function deployNetlify({ token, siteId, files, onProgress }, fetcher = globalThis.fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
   const entries = validarPublicacion({ token, files });
   const id = String(siteId || '').trim();
@@ -124,11 +148,17 @@ export async function deployNetlify({ token, siteId, files, onProgress }, fetche
     result = await requestJson(fetcher, `${NETLIFY_API}/deploys/${encodeURIComponent(deploy.id)}`, token, 'Netlify');
     state = String(result.state || state);
   }
-  if (state === 'error') fail('Netlify no pudo completar la compilación del sitio.');
+  if (state === 'error') {
+    const error = String(result.error_message || deploy.error_message || '').slice(0, 500);
+    if (error) fail('Netlify no pudo completar la compilación del sitio: {error}', { error });
+    fail('Netlify no pudo completar la compilación del sitio.');
+  }
   return {
     id: String(deploy.id),
     state,
     url: String(result.deploy_ssl_url || result.ssl_url || result.url || deploy.deploy_ssl_url || deploy.ssl_url || ''),
+    siteUrl: String(result.ssl_url || result.url || deploy.ssl_url || ''),
+    errorMessage: String(result.error_message || ''),
     ready: state === 'ready'
   };
 }
@@ -201,6 +231,32 @@ export async function deployGitHubPages({ token, owner, repo, files, onProgress 
     repository.toLowerCase() === `${user.toLowerCase()}.github.io` ? `https://${user}.github.io/` : `https://${user}.github.io/${repository}/`
   ) || '');
   return { commit: commit.sha, branch: 'gh-pages', url, pageError };
+}
+
+export async function inspectGitHubPages({ token, owner, repo }, fetcher = globalThis.fetch) {
+  const user = String(owner || '').trim(), repository = String(repo || '').trim();
+  if (!String(token || '').trim()) fail('Introduce un token para consultar el estado.');
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(user) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repository) || ['.', '..'].includes(repository)) {
+    fail('Escribe el propietario y repositorio de GitHub con un formato válido.');
+  }
+  const [repoInfo, page] = await Promise.all([
+    githubRequest(fetcher, githubPath(user, repository), String(token).trim()),
+    githubRequest(fetcher, githubPath(user, repository, '/pages'), String(token).trim())
+  ]);
+  if (!page || typeof page !== 'object') fail('GitHub Pages todavía no está configurado para este repositorio.');
+  const url = String(page.html_url || (repository.toLowerCase() === `${user.toLowerCase()}.github.io`
+    ? `https://${user}.github.io/` : `https://${user}.github.io/${repository}/`));
+  const base = `${repoInfo.html_url || `https://github.com/${user}/${repository}`}/settings`;
+  return {
+    url,
+    status: String(page.status || 'unknown'),
+    source: page.source ? { branch: String(page.source.branch || ''), path: String(page.source.path || '') } : null,
+    customDomain: String(page.cname || ''),
+    httpsEnforced: !!page.https_enforced,
+    buildType: String(page.build_type || ''),
+    dashboardUrl: `${base}/pages`,
+    environmentUrl: `${base}/secrets/actions`
+  };
 }
 
 export { LabsPublishError, MAX_PUBLISH_BYTES };

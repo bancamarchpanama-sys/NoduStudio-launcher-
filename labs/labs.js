@@ -1,5 +1,10 @@
 import { esc } from '../main.js';
 import { LABS_VERSION } from './metadata.js';
+import { crearZip, leerZip } from '../plataforma/zip.js';
+import {
+  createManifest, createSigningKey, encryptSigningKey, unlockSigningKey,
+  signManifest, verifyManifest, signLicense, verifyLicense, INTEGRITY_MANIFEST_PATH
+} from '../paquetes/integridad.js';
 
 const ISSUE_LABELS = {
   'invalid-project': 'El proyecto no tiene una estructura válida.',
@@ -44,33 +49,46 @@ function bytesLabel(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
-function publishLink(container, message, url, t) {
+function publishLink(container, message, url, t, links = []) {
   container.replaceChildren();
   const text = document.createElement('span');
   text.textContent = localize(message, t);
   container.append(text);
-  if (!url) return;
-  try {
-    const target = new URL(url);
-    if (target.protocol !== 'https:') return;
-    const link = document.createElement('a');
-    link.href = target.href;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = target.href;
-    container.append(document.createTextNode(' '), link);
-  } catch {
-    const item = document.createElement('li');
-    item.textContent = t('El navegador no pudo medir esta vista.');
-    item.classList.add('is-warning');
-    $('[data-labs-live]').append(item);
-  }
+  const appendLink = (href, label = href) => {
+    try {
+      const target = new URL(href);
+      if (target.protocol !== 'https:') return;
+      const link = document.createElement('a');
+      link.href = target.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = label;
+      container.append(document.createTextNode(' '), link);
+    } catch { }
+  };
+  if (url) appendLink(url);
+  for (const item of links) appendLink(item.url, t(item.label));
 }
 
 function localize(message, t) {
   const key = typeof message === 'string' ? message : message?.key;
   const params = typeof message === 'object' ? message.params || {} : {};
   return Object.entries(params).reduce((result, [name, value]) => result.replaceAll(`{${name}}`, typeof value === 'object' ? localize(value, t) : String(value)), t(key || 'No se pudo completar la publicación.'));
+}
+
+function downloadJson(value, filename) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function packageSlug(value) {
+  return String(value || 'nodustudio').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'nodustudio';
 }
 
 export default {
@@ -90,6 +108,7 @@ export default {
       const requested = ctx.q?.project || '';
       let selectedId = projects.some(project => project.id === requested) ? requested : projects[0]?.id || '';
       let report = null, runner = null, previewDocs = [], previewObserver = null;
+      let signingKey = null;
       el.innerHTML = `<main class="labs-page">
         <header class="labs-head"><div><p class="labs-kicker">NODUSTUDIO LABS · ${esc(LABS_VERSION)}</p><h1>NoduStudio Labs</h1><p>${esc(t('Revisa, prueba y publica proyectos web con controles antes de subir archivos.'))}</p></div><a class="btn btn-ghost" href="#/launcher">${esc(t('Volver al Launcher'))}</a></header>
         <aside class="labs-safety"><b>${esc(t('Publicación explícita y credenciales temporales'))}</b><p>${esc(t('La publicación puede hacer públicos todos los archivos del proyecto. Los tokens solo se usan durante la acción, no se guardan y no se envían a NoduStudio. Nunca incluyas secretos ni datos privados en un sitio público.'))}</p><p>${esc(t('El análisis es estático: no ejecuta compiladores ni verifica servicios de backend; las comprobaciones de accesibilidad son básicas.'))}</p></aside>
@@ -103,9 +122,15 @@ export default {
         <section class="labs-preview" data-labs-preview-panel hidden aria-labelledby="labs-preview-title"><div class="labs-section-head"><div><p class="labs-kicker">${esc(t('PRUEBA AISLADA'))}</p><h2 id="labs-preview-title">${esc(t('Vista adaptable'))}</h2></div><div class="labs-viewports"><button class="btn" type="button" data-labs-width="375" aria-pressed="true">${esc(t('Móvil'))}</button><button class="btn" type="button" data-labs-width="768" aria-pressed="false">${esc(t('Tablet'))}</button><button class="btn" type="button" data-labs-width="100%" aria-pressed="false">${esc(t('Escritorio'))}</button></div></div><p class="labs-live-title">${esc(t('Prueba en vivo'))}</p><ul class="labs-live-results" data-labs-live role="log" aria-live="polite"><li>${esc(t('Medición pendiente; cambia de tamaño para probar overflow.'))}</li></ul><div class="labs-preview-frame" data-labs-runner></div></section>
         <section class="labs-publish" aria-labelledby="labs-publish-title"><div class="labs-section-head"><div><p class="labs-kicker">${esc(t('PUBLICACIÓN'))}</p><h2 id="labs-publish-title">${esc(t('Desplegar sitio web'))}</h2></div><p>${esc(t('La publicación se bloquea si el diagnóstico detecta errores o posibles secretos.'))}</p></div>
           <div class="labs-publish-grid">
-            <article class="labs-provider"><h3>Netlify</h3><p>${esc(t('Usa un Personal access token de Netlify. Puedes crear un sitio aquí o publicar en un Site ID existente.'))}</p><label>${esc(t('Nombre del sitio nuevo'))}<input class="campo" data-netlify-name maxlength="50" autocomplete="off"></label><label>${esc(t('Site ID de Netlify'))}<input class="campo" data-netlify-site maxlength="80" autocomplete="off" spellcheck="false"></label><label>${esc(t('Token de Netlify'))}<input class="campo" data-netlify-token type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label><div class="labs-provider-actions"><button class="btn" type="button" data-netlify-create>${esc(t('Crear sitio'))}</button><button class="btn btn-primario" type="button" data-netlify-publish disabled>${esc(t('Publicar en Netlify'))}</button></div><p class="labs-provider-status" data-netlify-status role="status"></p></article>
-            <article class="labs-provider"><h3>GitHub Pages</h3><p>${esc(t('El token necesita acceso de escritura al repositorio y permiso para configurar Pages. Se publicará una rama gh-pages dedicada.'))}</p><p>${esc(t('GitHub Pages reemplazará el contenido de gh-pages. Si Pages usa GitHub Actions, Labs no cambiará esa configuración; el flujo podría requerir ajustes manuales.'))}</p><label>${esc(t('Propietario de GitHub'))}<input class="campo" data-github-owner maxlength="39" autocomplete="off" autocapitalize="off"></label><label>${esc(t('Repositorio'))}<input class="campo" data-github-repo maxlength="100" autocomplete="off" autocapitalize="off"></label><label>${esc(t('Token de GitHub'))}<input class="campo" data-github-token type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label><button class="btn btn-primario" type="button" data-github-publish disabled>${esc(t('Publicar en GitHub Pages'))}</button><p class="labs-provider-status" data-github-status role="status"></p></article>
+            <article class="labs-provider"><h3>Netlify</h3><p>${esc(t('Usa un Personal access token de Netlify. Puedes crear un sitio aquí o publicar en un Site ID existente.'))}</p><label>${esc(t('Nombre del sitio nuevo'))}<input class="campo" data-netlify-name maxlength="50" autocomplete="off"></label><label>${esc(t('Site ID de Netlify'))}<input class="campo" data-netlify-site maxlength="80" autocomplete="off" spellcheck="false"></label><label>${esc(t('Token de Netlify'))}<input class="campo" data-netlify-token type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label><div class="labs-provider-actions"><button class="btn" type="button" data-netlify-create>${esc(t('Crear sitio'))}</button><button class="btn btn-primario" type="button" data-netlify-publish disabled>${esc(t('Publicar en Netlify'))}</button><button class="btn" type="button" data-netlify-status-check>${esc(t('Consultar estado y ajustes'))}</button></div><p class="labs-provider-status" data-netlify-status role="status"></p></article>
+              <article class="labs-provider"><h3>GitHub Pages</h3><p>${esc(t('El token necesita acceso de escritura al repositorio y permiso para configurar Pages. Se publicará una rama gh-pages dedicada.'))}</p><p>${esc(t('GitHub Pages reemplazará el contenido de gh-pages. Si Pages usa GitHub Actions, Labs no cambiará esa configuración; el flujo podría requerir ajustes manuales.'))}</p><label>${esc(t('Propietario de GitHub'))}<input class="campo" data-github-owner maxlength="39" autocomplete="off" autocapitalize="off"></label><label>${esc(t('Repositorio'))}<input class="campo" data-github-repo maxlength="100" autocomplete="off" autocapitalize="off"></label><label>${esc(t('Token de GitHub'))}<input class="campo" data-github-token type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label><button class="btn btn-primario" type="button" data-github-publish disabled>${esc(t('Publicar en GitHub Pages'))}</button><button class="btn" type="button" data-github-status-check>${esc(t('Consultar estado y ajustes'))}</button><p class="labs-provider-status" data-github-status role="status"></p></article>
           </div>
+        </section>
+        <section class="labs-package labs-project-card" aria-labelledby="labs-package-title"><div class="labs-section-head"><div><p class="labs-kicker">${esc(t('INTEGRIDAD DEL PAQUETE'))}</p><h2 id="labs-package-title">${esc(t('Firmas y licencias'))}</h2></div></div><p class="labs-disclosure">${esc(t('SHA-256 detecta cambios; la firma ECDSA identifica una clave, no demuestra por sí sola la identidad de su propietario ni que el contenido sea seguro.'))}</p>
+          <div class="labs-package-key"><label>${esc(t('Contraseña para la clave (mínimo 12 caracteres)'))}<input class="campo" data-signing-passphrase type="password" minlength="12" maxlength="1024" autocomplete="new-password"></label><button class="btn" type="button" data-signing-create>${esc(t('Crear clave cifrada'))}</button><label>${esc(t('Archivo de clave cifrada'))}<input class="campo" data-signing-file type="file" accept=".nskey,application/json"></label><button class="btn" type="button" data-signing-unlock>${esc(t('Desbloquear clave'))}</button></div><p class="labs-provider-status" data-signing-status role="status">${esc(t('La clave privada solo permanece en memoria mientras esta vista está abierta.'))}</p>
+          <div class="labs-package-grid"><article class="labs-provider"><h3>${esc(t('Paquete de proyecto'))}</h3><label>${esc(t('Nombre del paquete'))}<input class="campo" data-package-name maxlength="100" value="NoduStudio package"></label><button class="btn btn-primario" type="button" data-package-sign disabled>${esc(t('Firmar y descargar paquete ZIP'))}</button><label>${esc(t('Paquete ZIP para verificar'))}<input class="campo" data-package-file type="file" accept=".zip,application/zip"></label><button class="btn" type="button" data-package-verify disabled>${esc(t('Verificar paquete'))}</button><p class="labs-provider-status" data-package-status role="status"></p></article>
+          <article class="labs-provider"><h3>${esc(t('Licencia firmada'))}</h3><label>${esc(t('Producto'))}<input class="campo" data-license-product maxlength="100" value="NoduStudio"></label><label>${esc(t('Titular'))}<input class="campo" data-license-holder maxlength="200"></label><label>${esc(t('Permisos (separados por coma)'))}<input class="campo" data-license-permissions maxlength="400"></label><label>${esc(t('Expira el (opcional)'))}<input class="campo" data-license-expiry type="date"></label><button class="btn btn-primario" type="button" data-license-sign disabled>${esc(t('Firmar y descargar licencia'))}</button><label>${esc(t('Archivo de licencia para verificar'))}<input class="campo" data-license-file type="file" accept=".nslicense,.json,application/json"></label><button class="btn" type="button" data-license-verify disabled>${esc(t('Verificar licencia'))}</button><p class="labs-provider-status" data-license-status role="status"></p></article></div>
+          <p class="labs-disclosure">${esc(t('La clave cifrada se descarga a tu dispositivo y no se conserva en NoduStudio. Guarda una copia segura: olvidar la contraseña puede impedir volver a firmar. Las licencias son documentos firmados, no un mecanismo infalible contra copias.'))}</p>
         </section>
         <section class="labs-history labs-project-card" aria-labelledby="labs-history-title"><div class="labs-section-head"><div><p class="labs-kicker">${esc(t('PUBLICACIÓN'))}</p><h2 id="labs-history-title">${esc(t('Historial de publicaciones'))}</h2></div></div><p class="labs-disclosure">${esc(t('La copia local permite volver a desplegar versiones recientes. Las credenciales se solicitan de nuevo y nunca se guardan.'))}</p><ul class="labs-history-list" data-labs-history><li>${esc(t('No hay publicaciones guardadas en este dispositivo.'))}</li></ul></section>
       </main>`;
@@ -120,9 +145,136 @@ export default {
       const previewPanel = $('[data-labs-preview-panel]');
       const netlifyToken = $('[data-netlify-token]');
       const githubToken = $('[data-github-token]');
-      const providerStatus = (name, message, url = '') => publishLink($(`[data-${name}-status]`), message, url, t);
+      const signingPassphrase = $('[data-signing-passphrase]');
+      const providerStatus = (name, message, url = '', links = []) => publishLink($(`[data-${name}-status]`), message, url, t, links);
       const setBusy = (button, busy, message = '') => { button.disabled = busy; if (message) status.textContent = t(message); };
       const getProject = () => projects.find(project => project.id === selectedId);
+      const updatePackageButtons = () => {
+        $('[data-package-sign]').disabled = !signingKey || !report;
+        $('[data-license-sign]').disabled = !signingKey;
+        $('[data-package-verify]').disabled = !$('[data-package-file]').files?.length;
+        $('[data-license-verify]').disabled = !$('[data-license-file]').files?.length;
+      };
+
+      const createSigningIdentity = async () => {
+        const password = signingPassphrase.value;
+        const button = $('[data-signing-create]');
+        button.disabled = true;
+        try {
+          const identity = await createSigningKey();
+          const encrypted = await encryptSigningKey(identity.privateKey, password);
+          signingKey = { privateKey: identity.privateKey, publicKeyJwk: encrypted.publicKey, fingerprint: identity.fingerprint };
+          downloadJson(encrypted, `nodustudio-signing-key-${identity.fingerprint.slice(0, 12)}.nskey`);
+          signingPassphrase.value = '';
+          $('[data-signing-status]').textContent = `${t('Clave generada y descargada cifrada. Huella pública')}: ${identity.fingerprint}`;
+          updatePackageButtons();
+        } catch (error) {
+          $('[data-signing-status]').textContent = t(error.message || 'No se pudo crear la clave de firma.');
+        } finally { button.disabled = false; }
+      };
+
+      const unlockSigningIdentity = async () => {
+        const file = $('[data-signing-file]').files?.[0];
+        const password = signingPassphrase.value;
+        const button = $('[data-signing-unlock]');
+        button.disabled = true;
+        try {
+          if (!file || file.size > 20_000) throw new Error(t('Selecciona un archivo de clave cifrada de hasta 20 KB.'));
+          const envelope = JSON.parse(await file.text());
+          signingKey = await unlockSigningKey(envelope, password);
+          signingPassphrase.value = '';
+          $('[data-signing-status]').textContent = `${t('Clave desbloqueada solo en memoria. Huella pública')}: ${signingKey.fingerprint}`;
+          updatePackageButtons();
+        } catch (error) {
+          signingKey = null;
+          updatePackageButtons();
+          $('[data-signing-status]').textContent = t(error.message || 'No se pudo desbloquear la clave.');
+        } finally { button.disabled = false; }
+      };
+
+      const signCurrentPackage = async () => {
+        const button = $('[data-package-sign]');
+        button.disabled = true;
+        try {
+          if (!report || !signingKey) throw new Error(t('Analiza un proyecto y desbloquea una clave antes de firmar.'));
+          const name = $('[data-package-name]').value.trim() || getProject()?.name || 'NoduStudio package';
+          const manifest = await createManifest(report.files, name);
+          const signed = await signManifest(manifest, signingKey);
+          const bytes = crearZip([
+            ...report.files.map(file => ({ ruta: file.path, datos: file.text })),
+            { ruta: INTEGRITY_MANIFEST_PATH, datos: JSON.stringify(signed, null, 2) }
+          ], { maxTotal: 9 * 1024 * 1024 });
+          const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = `${packageSlug(name)}-signed.zip`;
+          anchor.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          $('[data-package-status]').textContent = `${t('Paquete firmado y descargado. Verifica la huella pública del firmante')}: ${signed.signer.fingerprint}`;
+        } catch (error) {
+          $('[data-package-status]').textContent = t(error.message || 'No se pudo firmar el paquete.');
+        } finally { updatePackageButtons(); }
+      };
+
+      const verifySelectedPackage = async () => {
+        const button = $('[data-package-verify]');
+        button.disabled = true;
+        try {
+          const file = $('[data-package-file]').files?.[0];
+          if (!file || file.size > 9 * 1024 * 1024) throw new Error(t('Selecciona un paquete ZIP de hasta 9 MB.'));
+          const { entradas, omitidos } = await leerZip(new Uint8Array(await file.arrayBuffer()), {
+            maxArchivos: 501, maxArchivo: 8 * 1024 * 1024, maxTotal: 9 * 1024 * 1024
+          });
+          if (omitidos.length) throw new Error(t('No se pudo leer cada archivo del ZIP con integridad.'));
+          const metadata = entradas.find(entry => entry.ruta === INTEGRITY_MANIFEST_PATH);
+          if (!metadata) throw new Error(t('El ZIP no contiene un manifiesto de NoduStudio firmado.'));
+          if (metadata.datos.byteLength > 200_000) throw new Error(t('El manifiesto firmado supera el tamaño permitido.'));
+          let envelope;
+          try { envelope = JSON.parse(new TextDecoder().decode(metadata.datos)); }
+          catch { throw new Error(t('El manifiesto firmado del paquete no es JSON válido.')); }
+          const result = await verifyManifest(envelope, entradas.filter(entry => entry !== metadata).map(entry => ({
+            path: entry.ruta, bytes: entry.datos
+          })));
+          $('[data-package-status]').textContent = result.valid
+            ? `${t('Firma e integridad válidas. Aun así, comprueba si confías en esta huella pública')}: ${result.fingerprint}`
+            : `${t('Paquete no válido')}: ${t(result.reason)}`;
+        } catch (error) {
+          $('[data-package-status]').textContent = t(error.message || 'No se pudo verificar el paquete.');
+        } finally { updatePackageButtons(); }
+      };
+
+      const signLicenseFile = async () => {
+        const button = $('[data-license-sign]');
+        button.disabled = true;
+        try {
+          const license = await signLicense({
+            product: $('[data-license-product]').value,
+            holder: $('[data-license-holder]').value,
+            permissions: $('[data-license-permissions]').value.split(','),
+            expiresAt: $('[data-license-expiry]').value
+          }, signingKey);
+          downloadJson(license, `nodustudio-license-${packageSlug(license.license.product)}.nslicense.json`);
+          $('[data-license-status]').textContent = `${t('Licencia firmada y descargada. Huella pública')}: ${license.signer.fingerprint}`;
+        } catch (error) {
+          $('[data-license-status]').textContent = t(error.message || 'No se pudo firmar la licencia.');
+        } finally { updatePackageButtons(); }
+      };
+
+      const verifySelectedLicense = async () => {
+        const button = $('[data-license-verify]');
+        button.disabled = true;
+        try {
+          const file = $('[data-license-file]').files?.[0];
+          if (!file || file.size > 100_000) throw new Error(t('Selecciona un archivo de licencia de hasta 100 KB.'));
+          const envelope = JSON.parse(await file.text());
+          const result = await verifyLicense(envelope);
+          $('[data-license-status]').textContent = result.valid
+            ? `${t('Licencia válida')}: ${result.license.product} · ${result.license.holder} · ${result.fingerprint}`
+            : `${t('Licencia no válida')}: ${t(result.reason)}`;
+        } catch (error) {
+          $('[data-license-status]').textContent = t(error.message || 'No se pudo verificar la licencia.');
+        } finally { updatePackageButtons(); }
+      };
 
       const showReport = result => {
         report = result;
@@ -133,6 +285,7 @@ export default {
           ? result.issues.map(issue => issueMarkup(issue, t)).join('')
           : `<li class="labs-issue is-ok">${esc(t('No se encontraron problemas en las comprobaciones disponibles.'))}</li>`;
         aiButton.disabled = false;
+        updatePackageButtons();
         $('[data-netlify-publish]').disabled = !result.publishable;
         $('[data-github-publish]').disabled = !result.publishable;
         status.textContent = t(result.publishable ? 'No hay errores bloqueantes. Revisa los avisos antes de publicar.' : 'Corrige los errores antes de publicar.');
@@ -277,6 +430,50 @@ export default {
         }
       };
 
+      const checkNetlifyStatus = async () => {
+        const button = $('[data-netlify-status-check]');
+        button.disabled = true;
+        try {
+          const result = await labsApi.inspectNetlifySite({
+            token: netlifyToken.value, siteId: $('[data-netlify-site]').value
+          });
+          const message = {
+            key: 'Último despliegue de Netlify: {state}{detail}',
+            params: {
+              state: result.deploy.state,
+              detail: result.deploy.errorMessage ? ` · ${result.deploy.errorMessage}` : result.customDomain ? ` · ${t('Dominio personalizado')}: ${result.customDomain}` : ''
+            }
+          };
+          providerStatus('netlify', message, result.deploy.deployUrl || result.siteUrl, [
+            { label: 'Abrir sitio de producción', url: result.siteUrl },
+            { label: 'Panel de Netlify', url: result.dashboardUrl },
+            { label: 'Dominios y DNS', url: result.domainsUrl },
+            { label: 'Variables de entorno', url: result.environmentUrl }
+          ]);
+        } catch (error) {
+          providerStatus('netlify', error?.key ? error : error.message || 'No se pudo consultar el estado de Netlify.');
+        } finally { netlifyToken.value = ''; button.disabled = false; }
+      };
+
+      const checkGitHubStatus = async () => {
+        const button = $('[data-github-status-check]');
+        button.disabled = true;
+        try {
+          const result = await labsApi.inspectGitHubPages({
+            token: githubToken.value, owner: $('[data-github-owner]').value, repo: $('[data-github-repo]').value
+          });
+          const source = result.source ? ` · ${result.source.branch}${result.source.path}` : '';
+          const domain = result.customDomain ? ` · ${t('Dominio personalizado')}: ${result.customDomain}` : '';
+          const https = result.httpsEnforced ? ` · ${t('HTTPS obligatorio')}` : '';
+          providerStatus('github', { key: 'Estado de GitHub Pages: {status}{source}{domain}{https}', params: { status: result.status, source, domain, https } }, result.url, [
+            { label: 'Ajustes de Pages', url: result.dashboardUrl },
+            { label: 'Variables y secretos de Actions', url: result.environmentUrl }
+          ]);
+        } catch (error) {
+          providerStatus('github', error?.key ? error : error.message || 'No se pudo consultar el estado de GitHub Pages.');
+        } finally { githubToken.value = ''; button.disabled = false; }
+      };
+
       const restore = async deploymentId => {
         const item = (await labsApi.deploymentHistory(selectedId)).find(record => record.id === deploymentId);
         if (!item?.snapshotAvailable) return;
@@ -335,7 +532,12 @@ export default {
             projectId, token, siteId, reviewed,
             onProgress: (done, total) => providerStatus('netlify', `Subiendo archivos a Netlify: ${done}/${total}…`)
           });
-          providerStatus('netlify', result.ready ? 'Publicación de Netlify lista.' : 'Netlify recibió la publicación y sigue procesándola.', result.url);
+          providerStatus('netlify', result.ready ? 'Publicación de Netlify lista.' : 'Netlify recibió la publicación y sigue procesándola.', result.url, [
+            { label: 'Abrir sitio de producción', url: result.siteUrl },
+            { label: 'Panel de Netlify', url: `https://app.netlify.com/sites/${encodeURIComponent(siteId)}/overview` },
+            { label: 'Dominios y DNS', url: `https://app.netlify.com/sites/${encodeURIComponent(siteId)}/domain-management` },
+            { label: 'Variables de entorno', url: `https://app.netlify.com/sites/${encodeURIComponent(siteId)}/configuration/env` }
+          ]);
           await saveHistory(projectId, 'netlify', { siteId }, result, reviewed);
         } catch (error) { providerStatus('netlify', error?.key ? error : error.message || 'No se pudo publicar en Netlify.'); }
         finally { netlifyToken.value = ''; button.disabled = !report?.publishable; }
@@ -362,14 +564,17 @@ export default {
           providerStatus('github', result.pageError
             ? { key: 'Los archivos están en gh-pages, pero no se pudo configurar Pages: {error}', params: { error: result.pageError } }
             : 'Publicación enviada a GitHub Pages. Puede tardar unos minutos en estar disponible.',
-          result.url);
+          result.url, [
+            { label: 'Ajustes de Pages', url: `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/settings/pages` },
+            { label: 'Variables y secretos de Actions', url: `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/settings/secrets/actions` }
+          ]);
           await saveHistory(projectId, 'github', { owner, repo }, result, reviewed);
         } catch (error) { providerStatus('github', error?.key ? error : error.message || 'No se pudo publicar en GitHub Pages.'); }
         finally { githubToken.value = ''; button.disabled = !report?.publishable; }
       };
 
       const click = event => {
-        const action = event.target.closest('[data-labs-audit], [data-labs-preview], [data-labs-ai], [data-netlify-create], [data-netlify-publish], [data-github-publish], [data-labs-width], [data-labs-check-delete], [data-labs-restore]');
+        const action = event.target.closest('[data-labs-audit], [data-labs-preview], [data-labs-ai], [data-netlify-create], [data-netlify-publish], [data-github-publish], [data-netlify-status-check], [data-github-status-check], [data-labs-width], [data-labs-check-delete], [data-labs-restore], [data-signing-create], [data-signing-unlock], [data-package-sign], [data-package-verify], [data-license-sign], [data-license-verify]');
         if (!action) return;
         if (action.hasAttribute('data-labs-audit')) runAudit();
         else if (action.hasAttribute('data-labs-preview')) openPreview();
@@ -379,6 +584,14 @@ export default {
         } else if (action.hasAttribute('data-netlify-create')) createSite();
         else if (action.hasAttribute('data-netlify-publish')) publishNetlify();
         else if (action.hasAttribute('data-github-publish')) publishGitHub();
+        else if (action.hasAttribute('data-netlify-status-check')) checkNetlifyStatus();
+        else if (action.hasAttribute('data-github-status-check')) checkGitHubStatus();
+        else if (action.hasAttribute('data-signing-create')) createSigningIdentity();
+        else if (action.hasAttribute('data-signing-unlock')) unlockSigningIdentity();
+        else if (action.hasAttribute('data-package-sign')) signCurrentPackage();
+        else if (action.hasAttribute('data-package-verify')) verifySelectedPackage();
+        else if (action.hasAttribute('data-license-sign')) signLicenseFile();
+        else if (action.hasAttribute('data-license-verify')) verifySelectedLicense();
         else if (action.hasAttribute('data-labs-check-delete')) {
           action.disabled = true;
           labsApi.deleteCheck(selectedId, action.dataset.labsCheckDelete).then(runAudit)
@@ -391,6 +604,7 @@ export default {
         }
       };
       const change = event => {
+        if (event.target.matches('[data-package-file], [data-license-file]')) { updatePackageButtons(); return; }
         if (event.target !== select) return;
         selectedId = select.value;
         report = null;
@@ -399,12 +613,14 @@ export default {
         aiButton.disabled = true;
         $('[data-netlify-publish]').disabled = true;
         $('[data-github-publish]').disabled = true;
+        updatePackageButtons();
         status.textContent = t('Analiza el proyecto para ver los resultados y habilitar la publicación.');
         runner?.destroy();
         previewObserver?.disconnect();
         runner = null;
         renderChecks();
         refreshHistory();
+        updatePackageButtons();
       };
       const submit = event => {
         if (event.target !== $('[data-labs-check-form]')) return;
@@ -429,6 +645,8 @@ export default {
         runner?.destroy();
         netlifyToken.value = '';
         githubToken.value = '';
+        signingKey = null;
+        signingPassphrase.value = '';
       };
     }
 

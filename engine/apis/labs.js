@@ -1,4 +1,6 @@
-import { createNetlifySite, deployGitHubPages, deployNetlify } from '../../labs/publishers.js';
+import {
+  createNetlifySite, deployGitHubPages, deployNetlify, inspectGitHubPages, inspectNetlifySite
+} from '../../labs/publishers.js';
 
 const MAX_PROJECT_FILES = 500;
 const MAX_PROJECT_BYTES = 8 * 1024 * 1024;
@@ -368,7 +370,7 @@ export default {
       return deployGitHubPages({ token, owner, repo, files: report.files, onProgress });
     }
     return {
-      projects, inspect, createNetlifySite, publishNetlify, publishGitHubPages,
+      projects, inspect, createNetlifySite, inspectNetlifySite, inspectGitHubPages, publishNetlify, publishGitHubPages,
       saveCheck, deleteCheck, listChecks, deploymentHistory, recordDeployment, reviewDeployment, restoreDeployment
     };
   }

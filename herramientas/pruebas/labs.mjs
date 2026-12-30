@@ -1,5 +1,7 @@
 import { analizarProyecto, aplicarComprobaciones, resolverReferencia } from '../../engine/apis/labs.js';
-import { createNetlifySite, deployGitHubPages, deployNetlify } from '../../labs/publishers.js';
+import {
+  createNetlifySite, deployGitHubPages, deployNetlify, inspectGitHubPages, inspectNetlifySite
+} from '../../labs/publishers.js';
 import engineModule from '../../engine/engine.js';
 import { MODULES } from '../../main.js';
 import translations from '../../interfaz/i18n/labs.js';
@@ -67,6 +69,17 @@ const created = await createNetlifySite({ token: '  netlify-test  ', name: 'Demo
 });
 T(created.id === 'site-1234' && created.url === 'https://demo.netlify.app', 'Netlify devuelve Site ID y URL');
 
+const netlifyStatus = await inspectNetlifySite({ token: 'netlify-test', siteId: 'site-1234' }, async (url, options) => {
+  T(url.endsWith('/sites/site-1234') && options.method === 'GET', 'Netlify consulta el sitio con el token del usuario');
+  return makeResponse(200, {
+    id: 'site-1234', ssl_url: 'https://demo.netlify.app', custom_domain: 'example.com',
+    published_deploy: { id: 'deploy-7', state: 'ready', ssl_url: 'https://deploy-7--demo.netlify.app' }
+  });
+});
+T(netlifyStatus.deploy.state === 'ready' && netlifyStatus.customDomain === 'example.com' &&
+  netlifyStatus.deploy.deployUrl.includes('deploy-7') && netlifyStatus.environmentUrl.includes('/configuration/env'),
+  'Netlify devuelve preview, producción, dominio, estado y enlaces a los ajustes');
+
 const indexHash = [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(projectFiles[0].text)))]
   .map(byte => byte.toString(16).padStart(2, '0')).join('');
 const netlifyCalls = [];
@@ -84,6 +97,18 @@ T(netlifyCalls.length === 4 && netlifyCalls[0].options.headers.Authorization ===
 T(netlifyCalls[1].options.headers.Authorization === 'Bearer netlify-test', 'la carga binaria también recorta el token antes de enviarlo');
 T(netlifyCalls.some(call => call.url.endsWith('/files/index.html')) && netlifyCalls.some(call => call.url.endsWith('/files/copy.html')), 'Netlify sube ambas rutas cuando archivos distintos comparten contenido');
 
+let netlifyBuildError;
+try {
+  await deployNetlify({ token: 'netlify-test', siteId: 'site-1234', files: projectFiles }, async url => {
+    if (url.endsWith('/sites/site-1234/deploys')) return makeResponse(200, {
+      id: 'deploy-failed', state: 'error', required: [], error_message: 'Build command failed'
+    });
+    throw new Error(`Unexpected Netlify endpoint ${url}`);
+  });
+} catch (error) { netlifyBuildError = error; }
+T(netlifyBuildError?.key?.includes('Netlify no pudo completar la compilación del sitio') &&
+  netlifyBuildError.params.error === 'Build command failed', 'Netlify expone el mensaje de error del build al usuario');
+
 const githubCalls = [];
 const githubResult = await deployGitHubPages({ token: 'github-test', owner: 'demo-owner', repo: 'demo-site', files: projectFiles }, async (url, options) => {
   githubCalls.push({ url, options });
@@ -100,6 +125,19 @@ T(githubResult.url === 'https://demo-owner.github.io/demo-site/', 'GitHub Pages 
 T(githubCalls.some(call => call.url.endsWith('/git/trees') && JSON.parse(call.options.body).tree.length === projectFiles.length), 'GitHub Pages carga el árbol completo de archivos');
 T(githubCalls.some(call => call.url.endsWith('/git/refs') && JSON.parse(call.options.body).ref === 'refs/heads/gh-pages'), 'GitHub Pages crea la referencia de la rama');
 T(githubCalls.every(call => call.options.credentials === 'omit' && call.options.redirect === 'error'), 'GitHub rechaza credenciales automáticas y redirecciones');
+
+const githubStatus = await inspectGitHubPages({ token: 'github-test', owner: 'demo-owner', repo: 'demo-site' }, async url => {
+  if (url.endsWith('/repos/demo-owner/demo-site')) return makeResponse(200, { html_url: 'https://github.com/demo-owner/demo-site' });
+  if (url.endsWith('/pages')) return makeResponse(200, {
+    html_url: 'https://demo-owner.github.io/demo-site/', status: 'built',
+    source: { branch: 'gh-pages', path: '/' }, cname: 'example.com', https_enforced: true, build_type: 'legacy'
+  });
+  throw new Error(`Unexpected GitHub endpoint ${url}`);
+});
+T(githubStatus.status === 'built' && githubStatus.source.branch === 'gh-pages' &&
+  githubStatus.customDomain === 'example.com' && githubStatus.httpsEnforced &&
+  githubStatus.dashboardUrl.endsWith('/settings/pages') && githubStatus.environmentUrl.endsWith('/settings/secrets/actions'),
+  'GitHub Pages devuelve estado, rama, dominio, HTTPS y enlaces de configuración');
 
 const existingCalls = [];
 const existingResult = await deployGitHubPages({ token: 'github-test', owner: 'demo-owner', repo: 'demo-site', files: projectFiles }, async (url, options) => {
@@ -119,7 +157,9 @@ T(JSON.parse(updateCommit.options.body).parents[0] === 'old-commit', 'el nuevo c
 T(existingResult.pageError?.key?.includes('GitHub Pages está configurado con GitHub Actions') && !existingCalls.some(call => call.url.endsWith('/pages') && call.options.method !== 'GET'), 'no altera la configuración de Pages administrada por Actions');
 
 const engine = engineModule.init({ use: name => ({ archivos: {}, creador: {} })[name] });
-T(engine.has('labs') && typeof engine.api('labs').publishGitHubPages === 'function', 'Engine registra la API de Labs');
+T(engine.has('labs') && typeof engine.api('labs').publishGitHubPages === 'function' &&
+  typeof engine.api('labs').inspectNetlifySite === 'function' && typeof engine.api('labs').inspectGitHubPages === 'function',
+  'Engine registra las APIs de publicación y estado de Labs');
 const stored = new Map();
 const projectApi = engineModule.init({ use: name => ({
   archivos: { lista: async () => fixture(projectFiles).archivos },

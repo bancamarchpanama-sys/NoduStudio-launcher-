@@ -7,7 +7,8 @@ def ok(c, m):
     global fallos; fallos += (not c); print(('✓ ' if c else '✗ FALLA: ') + m)
 ANA = "{uid:'ana',email:'ana@x.com',nombre:'Ana',verified:true}"; BOB = "{uid:'bob',email:'bob@x.com',nombre:'Bob',verified:true}"
 with sync_playwright() as p:
-    b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 390, 'height': 800}, locale='es-ES'); pg = ctx.new_page(); errs = []
+    launch_options = {'executable_path': os.environ['CHROME_BIN']} if os.environ.get('CHROME_BIN') else {}
+    b = p.chromium.launch(**launch_options); ctx = b.new_context(viewport={'width': 390, 'height': 800}, locale='es-ES'); pg = ctx.new_page(); errs = []
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
     W = pg.wait_for_timeout
     def texto(s):  # reemplaza todo el texto del editor
@@ -176,10 +177,28 @@ with sync_playwright() as p:
     pg.goto(B + '#/plazos'); W(500); pg.click('[data-a=borrar]'); W(300); pg.click('.dlg .btn-peligro'); W(500); ok('Aún no tienes plazos' in pg.inner_text('#view'), 'plazos: eliminar')
     labs_folder = pg.evaluate("async()=>{const p=await __app.use('creador').crear({nombre:'Labs smoke',modo:'simple',tipo:'web'});return p.carpeta}")
     pg.goto(B + '#/labs?project=' + labs_folder); W(900); ok(pg.locator('.labs-page').is_visible() and pg.input_value('[data-labs-project]') == labs_folder, 'Labs abre el proyecto web seleccionado')
-    ok('0.2.0 Alpha' in pg.inner_text('.labs-head'), 'Labs muestra su versión independiente')
+    ok('0.3.0 ALPHA' in pg.inner_text('.labs-head'), 'Labs muestra su versión independiente')
     ok(pg.evaluate('document.documentElement.scrollWidth<=innerWidth'), 'Labs móvil no ensancha la página')
     pg.click('[data-labs-audit]'); pg.wait_for_function("document.querySelector('[data-labs-counts]')?.textContent.includes('0 errores')", timeout=5000)
     ok('No hay errores bloqueantes' in pg.inner_text('[data-labs-status]') and pg.locator('.labs-issue.is-ok').count() == 1, 'Labs analiza una plantilla web sin errores bloqueantes')
+    pg.fill('[data-signing-passphrase]', 'smoke-test-signing-password')
+    with pg.expect_download() as signing_key_download:
+        pg.click('[data-signing-create]')
+    signing_key = signing_key_download.value
+    ok(signing_key.suggested_filename.endswith('.nskey') and 'Huella pública' in pg.inner_text('[data-signing-status]'), 'Labs crea y descarga una clave privada cifrada sin guardarla')
+    with pg.expect_download() as signed_package_download:
+        pg.click('[data-package-sign]')
+    signed_package = signed_package_download.value
+    pg.set_input_files('[data-package-file]', signed_package.path())
+    pg.click('[data-package-verify]'); pg.wait_for_function("document.querySelector('[data-package-status]')?.textContent.includes('Firma e integridad válidas')", timeout=10000)
+    ok('Firma e integridad válidas' in pg.inner_text('[data-package-status]'), 'Labs firma el proyecto y verifica el ZIP descargado')
+    pg.fill('[data-license-holder]', 'Labs smoke user'); pg.fill('[data-license-permissions]', 'test,verify')
+    with pg.expect_download() as signed_license_download:
+        pg.click('[data-license-sign]')
+    signed_license = signed_license_download.value
+    pg.set_input_files('[data-license-file]', signed_license.path())
+    pg.click('[data-license-verify]'); pg.wait_for_function("document.querySelector('[data-license-status]')?.textContent.includes('Licencia válida')", timeout=10000)
+    ok('Licencia válida' in pg.inner_text('[data-license-status]'), 'Labs crea y verifica una licencia firmada')
     pg.locator('[data-labs-check-form] [name=name]').fill('Required marker')
     pg.locator('[data-labs-check-form] [name=path]').select_option('index.html')
     pg.locator('[data-labs-check-form] [name=mustContain]').fill('STRING_NOT_PRESENT')
@@ -194,7 +213,7 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelector('[data-labs-runner] .cons')?.textContent.includes('NODUSTUDIO_LABS_RESPONSIVE')", timeout=5000)
     ok('Sin desbordamiento horizontal' in pg.locator('[data-labs-live]').inner_text() and pg.locator('[data-labs-runner] iframe').evaluate('(e)=>e.getBoundingClientRect().width<=390'), 'Labs mide el overflow del viewport en la vista aislada adaptable')
     pg.evaluate("""async id=>{const api=__app.use('engine').api('labs'),report=await api.inspect(id);await api.recordDeployment({projectId:id,provider:'netlify',destination:{siteId:'site-1234'},result:{id:'smoke-deploy',url:'https://demo.netlify.app',state:'ready',ready:true},files:report.files})}""", labs_folder)
-    pg.goto(B + '#/labs?project=' + labs_folder); W(800); pg.click('[data-labs-restore]'); pg.wait_for_selector('.hoja', timeout=5000)
+    pg.goto(B + '#/launcher'); W(250); pg.goto(B + '#/labs?project=' + labs_folder); pg.wait_for_selector('[data-labs-restore]', timeout=5000); pg.click('[data-labs-restore]'); pg.wait_for_selector('.hoja', timeout=5000)
     ok('site-1234' in pg.inner_text('.hoja') and 'index.html' in pg.inner_text('.hoja'), 'Labs historial vuelve a revisar y mostrar el snapshot y el destino')
     pg.locator('.hoja [data-review-files]').check(); pg.locator('.hoja [data-review-public]').check(); pg.click('[data-review-accept]'); pg.wait_for_selector('.dlg', timeout=5000)
     ok('Netlify' in pg.inner_text('.dlg') and pg.locator('.dlg input[type=password]').count() == 1, 'Labs solicita un token nuevo para restaurar el snapshot')
