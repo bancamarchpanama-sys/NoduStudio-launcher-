@@ -8,7 +8,7 @@ export const LAUNCHER_VERSION = '1.0.7 Beta';
 
 const LAUNCHER_CHANGES = {
   added: [
-    'El Launcher incorpora un panel de sincronización manual que muestra los archivos locales pendientes y permite sincronizarlos o exportarlos todos en ZIP.',
+    'En Sincronizador local, revisa los archivos pendientes agrupados por proyecto. Sincronizar todo requiere sesión, conexión y modo nube; Exportar todo (ZIP) descarga la biblioteca local sin subirla.',
     'Catálogo de productos y acceso integrado al IDE.',
     'Notas de versión independientes para cada producto de la Suite.',
     'NoduStudio Graphics añade herramientas de edición por capas, ejemplos visuales y ajustes independientes.',

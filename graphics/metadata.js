@@ -1,7 +1,7 @@
 export const GRAPHICS_VERSION = '0.8.0 Alpha';
 export const GRAPHICS_CHANGES = {
   added: [
-    'Graphics permite crear puntos de recuperación locales del lienzo y del editor web, con hasta cinco versiones restaurables.',
+    'Crear punto de recuperación y Versiones guardadas conservan hasta cinco versiones locales del lienzo y editor web; al restaurar, el estado actual se guarda primero. No se sincronizan con Firestore.',
     'Herramientas de selección y movimiento por píxeles, formas rellenas, opacidad de pincel, tipografía y modos de fusión por capa.',
     'Filtros de brillo, contraste, saturación y tono, zoom del lienzo y ajustes de Graphics separados de los del IDE.',
     'Deshacer y rehacer acciones recientes, incluidos los atajos Ctrl/Cmd+Z y Ctrl/Cmd+Y.',

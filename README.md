@@ -1,13 +1,43 @@
-# NoduStudio Suite Launcher
+# NoduStudio Suite
 
-Centro de acceso y gestión del ecosistema NoduStudio Suite. Después del acceso, el Launcher muestra las tarjetas de sus productos y un panel de notificaciones global. **NoduStudio IDE abre dentro de esta misma aplicación** y conserva su entorno completo. **NoduStudio Graphics** incluye edición por capas, herramientas de selección y movimiento, filtros, ejemplos visuales importables, ajustes propios, editor web con vista previa aislada, un editor de objetos local con Fabric.js, historial de deshacer/rehacer y acceso opcional a Photopea (requiere conexión y transfiere a ese servicio la imagen elegida). Graphics se integra con proyectos del IDE mediante su API independiente en NoduStudio Engine y reutiliza el foro y la biblioteca compartidos. **NoduStudio AI** está disponible en Alpha con BYOK, generación de imágenes OpenAI, catálogos por módulo y global, e importación de PNG en Graphics. El Launcher ofrece un centro informativo de más de 30 conectores; las integraciones autenticadas requieren OAuth o un backend y no se simulan en la app estática. Labs, Sound y otras APIs de Engine siguen como próximos productos.
+NoduStudio Suite reúne el Launcher, NoduStudio IDE, Graphics y AI en una aplicación web estática. Desde el Launcher se abren los productos disponibles, se revisan las novedades y se gestionan los archivos locales. Labs, Sound y otras capacidades de Engine están anunciados como próximos; no se presentan como funciones ya disponibles.
 
-El acceso admite Google, correo y modo sin cuenta, y permite elegir idioma y tema. El Launcher también ofrece controles globales de idioma y tema, mientras que Ajustes mantiene preferencias generales y preferencias independientes del IDE y Graphics. Tras iniciar sesión, una breve carga propia de Suite lleva al catálogo. **Versiones y novedades** en la cabecera muestra la versión y el historial independiente del Launcher y de cada producto; las apps aún no publicadas no anuncian versiones. Graphics permite autorizar Google Drive a demanda para subir PNG, con token temporal en memoria y sin permisos añadidos durante el login normal.
+## Ejecutar
 
-Para probarlo localmente, sirve los archivos por HTTP:
+La app usa módulos JavaScript y debe servirse por HTTP (no funciona abriendo `index.html` con `file://`):
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Abre <http://localhost:8000>. Consulta [`LEEME.md`](LEEME.md) para la configuración de Firebase y la guía completa del IDE.
+Abre <http://localhost:8000>. Para la configuración de Firebase, publicación y pruebas, consulta [`LEEME.md`](LEEME.md).
+
+## Productos
+
+- **Launcher:** catálogo, notificaciones, idioma y tema globales, preferencias, conectores informativos, sincronización manual y exportación ZIP.
+- **IDE:** editor de código, ejecución, proyectos, importación/exportación, historial de versiones y herramientas de planificación. La guía funcional y de desarrollo está en [`LEEME.md`](LEEME.md).
+- **Graphics:** lienzo por capas, editor web aislado, herramientas visuales, importación/exportación, editor Fabric.js y conexión opcional con Photopea. Los puntos de recuperación incluyen el lienzo por capas y el editor web; son locales y no incluyen el documento separado de Fabric.js.
+- **AI:** consultas a OpenAI, Anthropic y Google con una clave API propia. Las peticiones se envían directamente al proveedor; consulta la guía para conocer el tratamiento de claves, contexto y costes.
+
+El foro y la biblioteca son compartidos. Las conexiones externas que no estén implementadas se muestran como información y enlaces; la app no simula su autenticación.
+
+El acceso admite Google, correo y modo sin cuenta. El Launcher ofrece selectores globales de idioma y tema; Ajustes también mantiene preferencias generales y opciones independientes del IDE y Graphics. Google Drive solo se autoriza desde Graphics tras una acción explícita para guardar una exportación PNG; iniciar sesión con Google no concede permisos de Drive.
+
+## Sincronización y copias
+
+En el Launcher, el panel **Sincronizador local** muestra los archivos de texto pendientes y los agrupa por proyecto. **Sincronizar todo** es una acción manual: requiere sesión, conexión y que no esté activo el modo solo local. No se suben cambios automáticamente.
+
+**Exportar todo (ZIP)** descarga los documentos de la biblioteca de archivos del IDE, incluso si hay cambios locales pendientes. No es una copia de toda la aplicación: no incluye preferencias, credenciales, historiales/catálogos locales de AI ni el lienzo, los puntos de recuperación o el documento Fabric.js de Graphics. Para llevar un proyecto de Graphics usa **Exportar proyecto ZIP** dentro de Graphics.
+
+Los puntos de recuperación de Graphics se guardan en este dispositivo. Conservan hasta cinco versiones del lienzo por capas y del editor web; restaurar una versión guarda primero el estado actual. No se sincronizan con Firestore ni forman parte del ZIP general del Launcher. Evita borrar los datos del sitio en el navegador si necesitas conservarlos.
+
+## Documentación dentro de la app
+
+- En la cabecera del Launcher, **Versiones y novedades** presenta la versión, novedades, correcciones, incidencias y trabajo en curso de cada producto disponible.
+- En la pantalla principal del Launcher, **Sincronizador local** explica y ejecuta la sincronización o exportación de los archivos del IDE.
+- En Graphics, los controles **Crear punto de recuperación** y **Versiones guardadas** están en el panel de herramientas; el diálogo confirma antes de restaurar.
+- Esta guía describe el alcance general. [`LEEME.md`](LEEME.md) documenta configuración, almacenamiento, desarrollo, publicación y funciones detalladas.
+
+## Licencia y seguridad
+
+Revisa las licencias de dependencias incluidas (por ejemplo, `vendor/Fabric-LICENSE.txt`). No publiques claves de Firebase Admin ni otras credenciales. Configura los dominios autorizados y reglas de Firestore antes de habilitar servicios de nube. Las claves BYOK de AI y las transferencias a servicios externos se describen en la ayuda de privacidad de la app y en [`LEEME.md`](LEEME.md).
