@@ -1,4 +1,4 @@
-import { analizarProyecto, resolverReferencia } from '../../engine/apis/labs.js';
+import { analizarProyecto, aplicarComprobaciones, resolverReferencia } from '../../engine/apis/labs.js';
 import { createNetlifySite, deployGitHubPages, deployNetlify } from '../../labs/publishers.js';
 import engineModule from '../../engine/engine.js';
 import { MODULES } from '../../main.js';
@@ -34,6 +34,18 @@ T(resolverReferencia('index.html', '/') === 'index.html' && resolverReferencia('
 T(analizarProyecto(null).counts.error === 1 && !analizarProyecto(null).publishable, 'diagnóstico devuelve un resultado consistente para proyectos inválidos');
 const valid = analizarProyecto(fixture(projectFiles));
 T(valid.publishable && valid.counts.error === 0 && valid.files.length === 4, 'proyecto web bien formado queda publicable');
+const queryLink = analizarProyecto(fixture([{ ...projectFiles[0], text: projectFiles[0].text.replace('</body>', '<a href="?preview=1">Same page</a></body>') }, ...projectFiles.slice(1)]));
+T(queryLink.publishable, 'las rutas con solo una query permanecen en la página actual');
+const multipage = analizarProyecto(fixture([
+  { path: 'index.html', text: '<html lang="es"><head><meta name="viewport" content="width=device-width"><title>Home</title></head><body><a href="pages/about.html#team">About</a><a href="#missing">Missing anchor</a></body></html>' },
+  { path: 'pages/about.html', text: '<html lang="es"><head><meta name="viewport" content="width=device-width"><title>About</title></head><body><h2 id="team">Team</h2><h3 id="team">Duplicate</h3><input name="email"></body></html>' },
+  { path: 'orphan.html', text: '<html lang="es"><head><meta name="viewport" content="width=device-width"><title>Orphan</title></head><body></body></html>' }
+]));
+T(multipage.issues.some(issue => issue.code === 'missing-anchor') && multipage.issues.some(issue => issue.code === 'duplicate-id'), 'diagnóstico comprueba fragmentos locales e ids duplicados');
+T(multipage.issues.some(issue => issue.code === 'unlabeled-control' && issue.path === 'pages/about.html'), 'diagnóstico detecta controles sin etiqueta accesible');
+T(multipage.pages.some(page => page.path === 'orphan.html' && !page.reachable) && multipage.issues.some(issue => issue.code === 'unreachable-page'), 'diagnóstico identifica páginas fuera del grafo desde index.html');
+const checkReport = aplicarComprobaciones(valid, [{ id: 'release', name: 'Release marker', path: 'index.html', mustContain: 'release-ready', mustNotContain: 'TODO' }]);
+T(!checkReport.publishable && checkReport.issues.some(issue => issue.code === 'check-required-text' && issue.checkName === 'Release marker'), 'las comprobaciones persistentes fallidas bloquean publicar con un hallazgo identificable');
 const missing = analizarProyecto(fixture([{ ...projectFiles[0], text: projectFiles[0].text.replace('site.css', 'missing.css') }, ...projectFiles.slice(1)]));
 T(missing.issues.some(issue => issue.code === 'missing-reference' && issue.path === 'index.html'), 'detecta referencias locales inexistentes');
 const secret = analizarProyecto(fixture([...projectFiles, { path: '.env', text: 'PRIVATE=value' }]));
@@ -108,6 +120,38 @@ T(existingResult.pageError?.key?.includes('GitHub Pages está configurado con Gi
 
 const engine = engineModule.init({ use: name => ({ archivos: {}, creador: {} })[name] });
 T(engine.has('labs') && typeof engine.api('labs').publishGitHubPages === 'function', 'Engine registra la API de Labs');
+const stored = new Map();
+const projectApi = engineModule.init({ use: name => ({
+  archivos: { lista: async () => fixture(projectFiles).archivos },
+  creador: { proyectos: async () => [{ carpeta: 'demo', nombre: 'Demo', tipo: 'web', principal: 'index.html', archivos: projectFiles }] },
+  datos: {
+    kvGet: async (key, fallback) => stored.has(key) ? stored.get(key) : fallback,
+    kvSet: async (key, value) => { stored.set(key, value); }
+  }
+})[name] }).api('labs');
+const savedCheck = await projectApi.saveCheck('demo', { name: 'Release tag', path: 'index.html', mustContain: 'release-ready' });
+const failedCheck = await projectApi.inspect('demo');
+T(failedCheck.checks === 1 && !failedCheck.publishable && failedCheck.issues.some(issue => issue.checkName === 'Release tag'), 'Engine aplica comprobaciones guardadas al reanalizar el proyecto');
+await projectApi.deleteCheck('demo', savedCheck.id);
+const cleanReview = await projectApi.inspect('demo');
+let staleReviewRejected = false;
+try { await projectApi.publishNetlify({ projectId: 'demo', token: 'test', siteId: 'site-1234', reviewed: { ...cleanReview, files: [] } }); }
+catch (error) { staleReviewRejected = error.message.includes('cambiaron desde la revisión'); }
+T(staleReviewRejected, 'publicar exige que los archivos y hallazgos coincidan con lo revisado');
+await projectApi.recordDeployment({ projectId: 'demo', provider: 'netlify', destination: { siteId: 'site-1234' }, result: { id: 'deploy-1', url: 'https://demo.netlify.app' }, files: cleanReview.files });
+const history = await projectApi.deploymentHistory('demo');
+T(history.length === 1 && history[0].snapshotAvailable && !Object.hasOwn(history[0], 'files'), 'historial conserva una copia local pero solo expone sus metadatos');
+T(!JSON.stringify(stored.get('labs:deployments:demo')).includes('test'), 'historial de publicación no conserva credenciales');
+const deploymentReview = await projectApi.reviewDeployment('demo', history[0].id);
+T(deploymentReview.publishable && deploymentReview.files.length === cleanReview.files.length, 'cada snapshot se vuelve a analizar antes de habilitar una restauración');
+let changedDestinationRejected = false;
+try {
+  await projectApi.restoreDeployment({
+    projectId: 'demo', deploymentId: history[0].id, token: 'test',
+    reviewed: deploymentReview, reviewedDestination: { siteId: 'other-site' }
+  });
+} catch (error) { changedDestinationRejected = error.message.includes('El destino cambió'); }
+T(changedDestinationRejected, 'restaurar bloquea un destino que no coincide con lo confirmado');
 
 let rejected = false;
 try { await deployNetlify({ token: 'x', siteId: 'site-1234', files: [{ path: '../escape', text: 'x' }] }, async () => { throw new Error('must not fetch'); }); }
@@ -128,6 +172,15 @@ const expectedLabKeys = [
   'Analiza el informe de NoduStudio Labs, prioriza los problemas y explica cómo corregirlos. No modifiques ni publiques el proyecto.'
 ];
 T(expectedLabKeys.every(key => Object.hasOwn(translations.en, key)), 'las vistas, diagnósticos y errores del proveedor están traducidos');
+const newLabKeys = [
+  'Pruebas guardadas del proyecto',
+  'Historial de publicaciones',
+  'Revisar publicación',
+  'Desbordamiento horizontal detectado ({document}px / {viewport}px).',
+  'El destino cambió desde la revisión. Revisa la publicación de nuevo.',
+  'La comprobación encontró texto que debía estar ausente.'
+];
+T(newLabKeys.every(key => locales.every(locale => Object.hasOwn(translations[locale], key))), 'las funciones nuevas y sus incidencias están traducidas en los siete idiomas');
 const auditSource = await readFile(new URL('../auditar.mjs', import.meta.url), 'utf8');
 T(auditSource.includes("i18n/labs.js"), 'el auditor incluye las traducciones del módulo Labs');
 
