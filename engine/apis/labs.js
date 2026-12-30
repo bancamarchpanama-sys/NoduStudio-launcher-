@@ -1,6 +1,7 @@
 import {
   createNetlifySite, deployGitHubPages, deployNetlify, inspectGitHubPages, inspectNetlifySite
 } from '../../labs/publishers.js';
+import { signerTrust, verifyManifest } from '../../paquetes/integridad.js';
 
 const MAX_PROJECT_FILES = 500;
 const MAX_PROJECT_BYTES = 8 * 1024 * 1024;
@@ -225,6 +226,8 @@ export default {
     const datos = () => app.use('datos');
     const checksKey = projectId => `labs:checks:${projectId}`;
     const historyKey = projectId => `labs:deployments:${projectId}`;
+    const signersKey = 'labs:trusted-signers';
+    const profilesKey = projectId => `labs:release-profiles:${projectId}`;
     const readHistory = async projectId => {
       const value = await datos().kvGet(historyKey(projectId), []);
       if (!Array.isArray(value) || value.some(record => !record || typeof record !== 'object' ||
@@ -247,6 +250,63 @@ export default {
       )) throw new Error('El formato de las comprobaciones guardadas no es válido.');
       return value;
     };
+    const getTrustedSigners = async () => {
+      const value = await datos().kvGet(signersKey, []);
+      if (!Array.isArray(value) || value.length > 100 || value.some(record =>
+        !record || !/^[a-f0-9]{64}$/.test(record.fingerprint) ||
+        typeof record.label !== 'string' || record.label.length > 100 ||
+        !['trusted', 'revoked'].includes(record.status) ||
+        typeof record.createdAt !== 'string'
+      )) throw new Error('El registro local de firmantes confiables no es válido.');
+      return value;
+    };
+    const getReleaseProfiles = async projectId => {
+      const value = await datos().kvGet(profilesKey(projectId), []);
+      if (!Array.isArray(value) || value.length > 20 || value.some(profile =>
+        !profile || typeof profile.id !== 'string' || typeof profile.name !== 'string' ||
+        !['netlify', 'github'].includes(profile.provider) ||
+        !['production', 'staging', 'preview'].includes(profile.environment) ||
+        !['stable', 'beta', 'preview'].includes(profile.channel) ||
+        typeof profile.version !== 'string' || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(profile.version) ||
+        (profile.channel === 'preview' && profile.environment === 'production') ||
+        !profile.destination || typeof profile.destination !== 'object'
+      )) throw new Error('Los perfiles de publicación guardados no tienen un formato válido.');
+      return value;
+    };
+    async function saveTrustedSigner({ fingerprint, label, independentlyVerified } = {}) {
+      const key = String(fingerprint || '').trim().toLowerCase();
+      const name = String(label || '').trim().slice(0, 100);
+      if (!/^[a-f0-9]{64}$/.test(key) || !name || independentlyVerified !== true) {
+        throw new Error('Indica la huella SHA-256, una etiqueta y confirma que la comparaste por un canal independiente.');
+      }
+      const records = await getTrustedSigners();
+      const prior = records.find(item => item.fingerprint === key);
+      if (prior?.status === 'revoked') throw new Error('Este firmante fue revocado y no se puede volver a confiar sin eliminar primero la revocación.');
+      const record = { fingerprint: key, label: name, status: 'trusted', createdAt: prior?.createdAt || new Date().toISOString() };
+      await datos().kvSet(signersKey, [record, ...records.filter(item => item.fingerprint !== key)].slice(0, 100));
+      return record;
+    }
+    async function revokeTrustedSigner(fingerprint) {
+      const key = String(fingerprint || '').trim().toLowerCase();
+      const records = await getTrustedSigners();
+      const prior = records.find(item => item.fingerprint === key);
+      if (!prior) return false;
+      await datos().kvSet(signersKey, records.map(item => item.fingerprint === key
+        ? { ...item, status: 'revoked', revokedAt: new Date().toISOString() }
+        : item));
+      return true;
+    }
+    async function forgetTrustedSigner(fingerprint) {
+      const key = String(fingerprint || '').trim().toLowerCase();
+      const records = await getTrustedSigners();
+      if (!records.some(item => item.fingerprint === key)) return false;
+      await datos().kvSet(signersKey, records.filter(item => item.fingerprint !== key));
+      return true;
+    }
+    const trustedSigners = () => getTrustedSigners();
+    async function checkSigner(envelope) {
+      return signerTrust(envelope, await getTrustedSigners());
+    }
     async function projects() {
       return (await creador.proyectos())
         .filter(project => project.tipo === 'web')
@@ -289,6 +349,86 @@ export default {
       return true;
     }
     const listChecks = projectId => getChecks(projectId);
+    async function exportChecks(projectId) {
+      const checks = await getChecks(projectId);
+      if (!checks.length) return null;
+      return { format: 'nodustudio-check-suite-v1', checks: checks.map(({ name, path, mustContain, mustNotContain }) => ({ name, path, mustContain, mustNotContain })) };
+    }
+    async function importChecks(projectId, suite) {
+      if (!suite || suite.format !== 'nodustudio-check-suite-v1' || !Array.isArray(suite.checks) ||
+        !suite.checks.length || suite.checks.length > 20 || Object.keys(suite).some(key => !['format', 'checks'].includes(key))) {
+        throw new Error('El archivo de pruebas guardadas no tiene un formato compatible.');
+      }
+      const report = await inspect(projectId);
+      const existing = await getChecks(projectId);
+      const known = new Set(existing.map(check => JSON.stringify([check.path, check.mustContain, check.mustNotContain])));
+      const additions = [];
+      for (const candidate of suite.checks) {
+        if (!candidate || Object.keys(candidate).some(key => !['name', 'path', 'mustContain', 'mustNotContain'].includes(key)) ||
+          typeof candidate.name !== 'string' || typeof candidate.path !== 'string' ||
+          typeof candidate.mustContain !== 'string' || typeof candidate.mustNotContain !== 'string' ||
+          !candidate.name.trim() || candidate.name.length > 80 ||
+          candidate.mustContain.length > 200 || candidate.mustNotContain.length > 200 ||
+          (!candidate.mustContain && !candidate.mustNotContain) ||
+          !report.files.some(file => file.path === candidate.path)) {
+          throw new Error('Una regla importada está incompleta o apunta a un archivo que no existe en el proyecto seleccionado.');
+        }
+        const key = JSON.stringify([candidate.path, candidate.mustContain, candidate.mustNotContain]);
+        if (known.has(key)) continue;
+        known.add(key);
+        additions.push({
+          id: globalThis.crypto?.randomUUID?.() || `check-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          name: candidate.name.trim(), path: candidate.path,
+          mustContain: candidate.mustContain, mustNotContain: candidate.mustNotContain
+        });
+      }
+      if (existing.length + additions.length > 20) throw new Error('Un proyecto puede guardar hasta 20 comprobaciones.');
+      const merged = [...existing, ...additions];
+      await datos().kvSet(checksKey(projectId), merged);
+      return { added: additions.length, total: merged.length };
+    }
+    async function saveReleaseProfile(projectId, input = {}) {
+      const project = (await creador.proyectos()).find(item => item.carpeta === projectId && item.tipo === 'web');
+      if (!project) throw new Error('El proyecto web seleccionado ya no existe.');
+      const name = String(input.name || '').trim().slice(0, 80);
+      const provider = input.provider;
+      const environment = input.environment;
+      const channel = input.channel;
+      const version = String(input.version || '').trim();
+      if (!name || !['netlify', 'github'].includes(provider) ||
+        !['production', 'staging', 'preview'].includes(environment) ||
+        !['stable', 'beta', 'preview'].includes(channel) ||
+        !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(version) ||
+        (channel === 'preview' && environment === 'production')) {
+        throw new Error('El perfil requiere nombre, destino, versión semántica y una combinación válida de canal y entorno.');
+      }
+      const destination = provider === 'netlify'
+        ? { siteId: String(input.destination?.siteId || '').trim() }
+        : { owner: String(input.destination?.owner || '').trim(), repo: String(input.destination?.repo || '').trim() };
+      if (provider === 'netlify' && !/^[A-Za-z0-9-]{4,80}$/.test(destination.siteId)) throw new Error('Indica un Site ID de Netlify válido para este perfil.');
+      if (provider === 'github' &&
+        (!/^[A-Za-z0-9-]{1,39}$/.test(destination.owner) ||
+          !/^[A-Za-z0-9_.-]{1,100}$/.test(destination.repo) || ['.', '..'].includes(destination.repo))) {
+        throw new Error('Indica un propietario y repositorio de GitHub válidos para este perfil.');
+      }
+      const profiles = await getReleaseProfiles(projectId);
+      if (profiles.length >= 20) throw new Error('Un proyecto puede guardar hasta 20 perfiles de publicación.');
+      const profile = {
+        id: globalThis.crypto?.randomUUID?.() || `release-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name, provider, environment, channel, version, destination,
+        createdAt: new Date().toISOString()
+      };
+      await datos().kvSet(profilesKey(projectId), [profile, ...profiles]);
+      return profile;
+    }
+    const releaseProfiles = projectId => getReleaseProfiles(projectId);
+    async function deleteReleaseProfile(projectId, profileId) {
+      const profiles = await getReleaseProfiles(projectId);
+      const next = profiles.filter(profile => profile.id !== profileId);
+      if (next.length === profiles.length) return false;
+      await datos().kvSet(profilesKey(projectId), next);
+      return true;
+    }
     async function deploymentHistory(projectId) {
       return (await readHistory(projectId)).map(({ files, ...record }) => ({
         ...record, snapshotAvailable: files.length > 0
@@ -307,7 +447,7 @@ export default {
         archivos: record.files.map(file => ({ name: `${project.carpeta}/${file.path}`, text: file.text }))
       });
     }
-    async function recordDeployment({ projectId, provider, destination, result, files } = {}) {
+    async function recordDeployment({ projectId, provider, destination, result, files, release } = {}) {
       if (!['netlify', 'github'].includes(provider) || !Array.isArray(files) || !files.length) {
         throw new Error('No se puede guardar el historial de esta publicación.');
       }
@@ -324,12 +464,25 @@ export default {
       const safeResult = provider === 'netlify'
         ? { id: String(result?.id || ''), state: String(result?.state || ''), url: String(result?.url || ''), ready: !!result?.ready }
         : { commit: String(result?.commit || ''), branch: String(result?.branch || ''), url: String(result?.url || ''), pageError: result?.pageError || null };
+      const releaseInfo = release == null ? null : {
+        version: String(release.version || '').slice(0, 40),
+        channel: String(release.channel || ''),
+        environment: String(release.environment || ''),
+        profileName: String(release.profileName || '').slice(0, 80)
+      };
+      if (releaseInfo && (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(releaseInfo.version) ||
+        !['stable', 'beta', 'preview'].includes(releaseInfo.channel) ||
+        !['production', 'staging', 'preview'].includes(releaseInfo.environment) ||
+        (releaseInfo.channel === 'preview' && releaseInfo.environment === 'production'))) {
+        throw new Error('No se puede registrar un canal, versión o entorno no válido.');
+      }
       const record = {
         id: globalThis.crypto?.randomUUID?.() || `deployment-${Date.now()}-${Math.random().toString(36).slice(2)}`,
         provider, createdAt: new Date().toISOString(),
         destination: provider === 'netlify'
           ? { siteId: String(destination?.siteId || '') }
           : { owner: String(destination?.owner || ''), repo: String(destination?.repo || '') },
+        release: releaseInfo,
         result: safeResult,
         files: files.map(file => ({ path: file.path, text: file.text }))
       };
@@ -337,6 +490,94 @@ export default {
       while (next.length > 1 && next.reduce((sum, item) => sum + (item.files || []).reduce((bytes, file) => bytes + new TextEncoder().encode(file.text).length, 0), 0) > 12 * 1024 * 1024) next.pop();
       await datos().kvSet(historyKey(projectId), next);
       return { ...record, snapshotAvailable: true };
+    }
+    async function recordStatusCheck(projectId, deploymentId, value = {}) {
+      const history = await readHistory(projectId);
+      const index = history.findIndex(item => item.id === deploymentId);
+      if (index < 0) throw new Error('No se encontró esta publicación en el historial local.');
+      const status = String(value.status || '').slice(0, 40);
+      const detail = String(value.detail || '').replace(SECRET_VALUE, '[redacted]').slice(0, 300);
+      const candidateUrl = String(value.url || '');
+      let url = '';
+      if (candidateUrl) {
+        let parsed;
+        try { parsed = new URL(candidateUrl); }
+        catch { throw new Error('La comprobación de estado contiene datos no válidos.'); }
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password || candidateUrl.length > 2000) {
+          throw new Error('La comprobación de estado contiene datos no válidos.');
+        }
+        parsed.search = '';
+        parsed.hash = '';
+        url = parsed.href;
+      }
+      if (!status || url.length > 2000) {
+        throw new Error('La comprobación de estado contiene datos no válidos.');
+      }
+      const updated = {
+        ...history[index],
+        lastStatus: { status, detail, url, checkedAt: new Date().toISOString() }
+      };
+      const next = history.slice();
+      next[index] = updated;
+      await datos().kvSet(historyKey(projectId), next);
+      return { status, detail, url, checkedAt: updated.lastStatus.checkedAt };
+    }
+
+    async function importSignedPackage(projectId, envelope, files) {
+      const packageCheck = await verifyManifest(envelope, files);
+      if (!packageCheck.valid) throw new Error(packageCheck.reason || 'El paquete no supera la verificación criptográfica.');
+      const trust = await checkSigner(envelope);
+      if (trust.status === 'revoked') throw new Error('El firmante de este paquete está revocado en este dispositivo.');
+      if (trust.status !== 'trusted') throw new Error('El firmante no está en la lista de confianza local. Verifica su huella por un canal independiente antes de importar.');
+      const project = (await creador.proyectos()).find(item => item.carpeta === projectId && item.tipo === 'web');
+      if (!project) throw new Error('El proyecto de destino no existe o no es un proyecto web.');
+      const textFiles = [];
+      let totalBytes = 0;
+      for (const file of files) {
+        const bytes = file.bytes instanceof Uint8Array
+          ? file.bytes
+          : typeof file.text === 'string' ? new TextEncoder().encode(file.text) : null;
+        if (!bytes) throw new Error(`El archivo ${file.path} no contiene datos importables.`);
+        totalBytes += bytes.byteLength;
+        if (totalBytes > MAX_PROJECT_BYTES || textFiles.length >= MAX_PROJECT_FILES) {
+          throw new Error('El paquete supera el límite de importación de Labs.');
+        }
+        let text;
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+        catch { throw new Error(`El archivo ${file.path} es binario o no contiene texto UTF-8 compatible con el IDE.`); }
+        if (text.includes('\0')) throw new Error(`El archivo ${file.path} contiene datos binarios y no se puede importar al IDE.`);
+        textFiles.push({ path: file.path, text });
+      }
+      const prefix = `${project.carpeta}/`;
+      const current = await archivos.lista();
+      const currentPaths = new Set(current.filter(file => !file.deleted).map(file => file.name.toLowerCase()));
+      const conflicts = textFiles.filter(file => currentPaths.has(`${prefix}${file.path}`.toLowerCase()));
+      if (conflicts.length) throw new Error(`La importación no modificó nada: ya existen ${conflicts.length} rutas del paquete en el proyecto destino.`);
+      const created = [];
+      try {
+        for (const file of textFiles) {
+          const doc = await archivos.nuevo({ nombre: `${prefix}${file.path}`, texto: file.text });
+          if (!doc) throw new Error('No se pudo crear un archivo durante la importación.');
+          created.push({ path: file.path, name: doc.name, id: doc.id });
+        }
+      } catch (error) {
+        const rollbackFailures = [];
+        for (const file of created.reverse()) {
+          try { await archivos.borrar(file.id); }
+          catch { rollbackFailures.push(file.path); }
+        }
+        if (rollbackFailures.length) {
+          throw new Error(`La importación quedó incompleta; no se pudieron retirar estos archivos: ${rollbackFailures.join(', ')}.`);
+        }
+        throw error;
+      }
+      return {
+        added: created.length,
+        files: created,
+        signer: trust,
+        package: String(envelope.manifest.name || ''),
+        release: envelope.manifest.release || null
+      };
     }
     async function restoreDeployment({ projectId, deploymentId, token, reviewed, reviewedDestination, onProgress } = {}) {
       const history = await readHistory(projectId);
@@ -354,7 +595,7 @@ export default {
       const result = record.provider === 'netlify'
         ? await deployNetlify({ token, siteId: record.destination.siteId, files: currentReview.files, onProgress })
         : await deployGitHubPages({ token, owner: record.destination.owner, repo: record.destination.repo, files: currentReview.files, onProgress });
-      await recordDeployment({ projectId, provider: record.provider, destination: record.destination, result, files: currentReview.files });
+      await recordDeployment({ projectId, provider: record.provider, destination: record.destination, result, files: currentReview.files, release: record.release });
       return { provider: record.provider, ...result };
     }
     async function publishNetlify({ projectId, token, siteId, reviewed, onProgress } = {}) {
@@ -371,7 +612,10 @@ export default {
     }
     return {
       projects, inspect, createNetlifySite, inspectNetlifySite, inspectGitHubPages, publishNetlify, publishGitHubPages,
-      saveCheck, deleteCheck, listChecks, deploymentHistory, recordDeployment, reviewDeployment, restoreDeployment
+      saveCheck, deleteCheck, listChecks, exportChecks, importChecks,
+      trustedSigners, checkSigner, saveTrustedSigner, revokeTrustedSigner, forgetTrustedSigner,
+      releaseProfiles, saveReleaseProfile, deleteReleaseProfile,
+      deploymentHistory, recordDeployment, recordStatusCheck, reviewDeployment, restoreDeployment, importSignedPackage
     };
   }
 };

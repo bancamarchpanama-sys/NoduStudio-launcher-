@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 import {
   createManifest, createSigningKey, encryptSigningKey, unlockSigningKey,
-  signManifest, verifyManifest, signLicense, verifyLicense
+  signManifest, verifyManifest, signLicense, verifyLicense, signerTrust
 } from '../../paquetes/integridad.js';
 import { crearZip, leerZip } from '../../plataforma/zip.js';
 
@@ -19,6 +19,10 @@ const manifest = await createManifest(files, 'Demo');
 T(manifest.algorithm === 'SHA-256' && manifest.files.length === 2 && manifest.files.every(file => /^[a-f0-9]{64}$/.test(file.sha256)), 'genera un manifiesto con hashes SHA-256 para texto y binarios');
 T(manifest.files[0].path === 'assets/logo.bin', 'ordena las entradas de forma estable');
 T((await createManifest([{ path: 'a.txt', text: 'abc' }])).files[0].sha256 === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'SHA-256 coincide con un vector de referencia');
+const releaseManifest = await createManifest(files, 'Release', { version: '1.2.3-beta.1', channel: 'beta', environment: 'staging' });
+let invalidRelease = false;
+try { await createManifest(files, 'Invalid', { version: 'v1', channel: 'preview', environment: 'production' }); } catch { invalidRelease = true; }
+T(releaseManifest.release.version === '1.2.3-beta.1' && invalidRelease, 'manifiestos firmados aceptan release versionado y rechazan políticas inválidas');
 
 const key = await createSigningKey();
 const encrypted = await encryptSigningKey(key.privateKey, 'frase secreta extensa 123');
@@ -36,6 +40,10 @@ T(weakPassword, 'rechaza contraseñas débiles al exportar la clave');
 const signed = await signManifest(manifest, unlocked);
 const verified = await verifyManifest(signed, files);
 T(verified.valid && verified.fingerprint === key.fingerprint, 'verifica la firma ECDSA y devuelve la huella pública');
+const trusted = await signerTrust(signed, []);
+const trustedMatch = await signerTrust(signed, [{ fingerprint: key.fingerprint, label: 'release-team', status: 'trusted' }]);
+const revoked = await signerTrust(signed, [{ fingerprint: key.fingerprint, label: 'release-team', status: 'revoked' }]);
+T(trusted.status === 'unknown' && trustedMatch.status === 'trusted' && revoked.status === 'revoked', 'el paquete distingue firmantes desconocidos, confiables y revocados');
 const packageZip = crearZip([
   ...files.map(file => ({ ruta: file.path, datos: file.bytes || file.text })),
   { ruta: 'META-INF/nodustudio/manifest.json', datos: JSON.stringify(signed) }

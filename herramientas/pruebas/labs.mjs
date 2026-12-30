@@ -7,6 +7,7 @@ import { MODULES } from '../../main.js';
 import translations from '../../interfaz/i18n/labs.js';
 import { readFile } from 'node:fs/promises';
 import { webcrypto } from 'node:crypto';
+import { createManifest, createSigningKey, signManifest } from '../../paquetes/integridad.js';
 
 if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
 let ok = 0;
@@ -161,9 +162,28 @@ T(engine.has('labs') && typeof engine.api('labs').publishGitHubPages === 'functi
   typeof engine.api('labs').inspectNetlifySite === 'function' && typeof engine.api('labs').inspectGitHubPages === 'function',
   'Engine registra las APIs de publicación y estado de Labs');
 const stored = new Map();
+const storedDocs = fixture(projectFiles).archivos.slice();
+let failCreateName = '';
 const projectApi = engineModule.init({ use: name => ({
-  archivos: { lista: async () => fixture(projectFiles).archivos },
-  creador: { proyectos: async () => [{ carpeta: 'demo', nombre: 'Demo', tipo: 'web', principal: 'index.html', archivos: projectFiles }] },
+  archivos: {
+    lista: async () => storedDocs,
+    nuevo: async ({ nombre, texto }) => {
+      if (nombre === failCreateName) return null;
+      const doc = { id: Date.now() + storedDocs.length, name: nombre, text: texto };
+      storedDocs.push(doc);
+      return doc;
+    },
+    borrar: async id => {
+      const doc = storedDocs.find(file => file.id === id);
+      if (!doc) return false;
+      doc.deleted = true;
+      return true;
+    }
+  },
+  creador: { proyectos: async () => [
+    { carpeta: 'demo', nombre: 'Demo', tipo: 'web', principal: 'index.html', archivos: projectFiles },
+    { carpeta: 'dest', nombre: 'Destination', tipo: 'web', principal: 'index.html', archivos: [] }
+  ] },
   datos: {
     kvGet: async (key, fallback) => stored.has(key) ? stored.get(key) : fallback,
     kvSet: async (key, value) => { stored.set(key, value); }
@@ -182,6 +202,20 @@ await projectApi.recordDeployment({ projectId: 'demo', provider: 'netlify', dest
 const history = await projectApi.deploymentHistory('demo');
 T(history.length === 1 && history[0].snapshotAvailable && !Object.hasOwn(history[0], 'files'), 'historial conserva una copia local pero solo expone sus metadatos');
 T(!JSON.stringify(stored.get('labs:deployments:demo')).includes('test'), 'historial de publicación no conserva credenciales');
+T(await projectApi.recordStatusCheck('demo', history[0].id, {
+  status: 'ready', detail: 'Build failed', url: 'https://demo.netlify.app/deploy?access_token=example#details'
+}).then(check => check.status === 'ready' && check.url === 'https://demo.netlify.app/deploy') &&
+  (await projectApi.deploymentHistory('demo'))[0].lastStatus.status === 'ready' &&
+  (await projectApi.deploymentHistory('demo'))[0].lastStatus.detail === 'Build failed' &&
+  !JSON.stringify(stored.get('labs:deployments:demo')).includes('access_token=example'),
+  'el chequeo operativo conserva solo detalle breve y limpia query/fragmentos de URLs antes de guardar el estado');
+let credentialUrlRejected = false;
+try {
+  await projectApi.recordStatusCheck('demo', history[0].id, {
+    status: 'ready', url: 'https://user:password@demo.netlify.app/'
+  });
+} catch { credentialUrlRejected = true; }
+T(credentialUrlRejected, 'el historial operativo rechaza URLs HTTPS que contienen credenciales');
 const deploymentReview = await projectApi.reviewDeployment('demo', history[0].id);
 T(deploymentReview.publishable && deploymentReview.files.length === cleanReview.files.length, 'cada snapshot se vuelve a analizar antes de habilitar una restauración');
 let changedDestinationRejected = false;
@@ -192,6 +226,80 @@ try {
   });
 } catch (error) { changedDestinationRejected = error.message.includes('El destino cambió'); }
 T(changedDestinationRejected, 'restaurar bloquea un destino que no coincide con lo confirmado');
+
+const releaseProfile = await projectApi.saveReleaseProfile('demo', {
+  name: 'Production stable', provider: 'netlify', environment: 'production', channel: 'stable',
+  version: '1.2.3', destination: { siteId: 'site-1234' }
+});
+T((await projectApi.releaseProfiles('demo')).length === 1 && releaseProfile.destination.siteId === 'site-1234' &&
+  !JSON.stringify(stored.get('labs:release-profiles:demo')).includes('token'),
+  'perfiles de publicación conservan destino y metadata de versión, pero no credenciales');
+let badPreviewProfile = false;
+try {
+  await projectApi.saveReleaseProfile('demo', {
+    name: 'Unsafe', provider: 'netlify', environment: 'production', channel: 'preview', version: '1.0.0',
+    destination: { siteId: 'site-1234' }
+  });
+} catch { badPreviewProfile = true; }
+T(badPreviewProfile, 'perfiles de publicación bloquean canal preview en entorno production');
+const suiteCheck = await projectApi.saveCheck('demo', { name: 'Page title', path: 'index.html', mustContain: '<title>' });
+const suite = await projectApi.exportChecks('demo');
+T(suite?.format === 'nodustudio-check-suite-v1' && suite.checks.length === 1, 'las comprobaciones del proyecto se exportan como suite reutilizable');
+await projectApi.deleteCheck('demo', suiteCheck.id);
+const importedSuite = await projectApi.importChecks('demo', {
+  format: 'nodustudio-check-suite-v1',
+  checks: [{ name: 'Page title', path: 'index.html', mustContain: '<title>', mustNotContain: '' }]
+});
+T(importedSuite.added === 1 && (await projectApi.inspect('demo')).checks === 1, 'las suites de comprobación se importan y aplican al proyecto');
+let unsafeSuite = false;
+try {
+  await projectApi.importChecks('demo', {
+    format: 'nodustudio-check-suite-v1', checks: [{ name: 'Bad', path: '../outside', mustContain: 'x', mustNotContain: '' }]
+  });
+} catch { unsafeSuite = true; }
+T(unsafeSuite, 'rechaza suites con rutas ajenas al proyecto antes de guardarlas');
+
+const signingPair = await createSigningKey();
+const packageFiles = [{ path: 'shared/component.html', text: '<section>Shared component</section>' }];
+const signedPackage = await signManifest(await createManifest(packageFiles, 'Shared component', {
+  version: '1.2.3', channel: 'stable', environment: 'production'
+}), { privateKey: signingPair.privateKey, publicKeyJwk: {
+  kty: signingPair.publicKey.kty, crv: signingPair.publicKey.crv, x: signingPair.publicKey.x, y: signingPair.publicKey.y
+}, fingerprint: signingPair.fingerprint });
+T((await projectApi.checkSigner(signedPackage)).status === 'unknown', 'las firmas importadas desconocidas no se marcan como confiables por defecto');
+let unknownBlocked = false;
+try { await projectApi.importSignedPackage('dest', signedPackage, packageFiles); } catch { unknownBlocked = true; }
+T(unknownBlocked, 'bloquea importar al proyecto un paquete de firmante desconocido');
+let trustNoConsent = false;
+try { await projectApi.saveTrustedSigner({ fingerprint: signingPair.fingerprint, label: 'release team' }); } catch { trustNoConsent = true; }
+T(trustNoConsent, 'no guarda confianza en una huella sin confirmación de verificación independiente');
+await projectApi.saveTrustedSigner({ fingerprint: signingPair.fingerprint, label: 'release team', independentlyVerified: true });
+const importedPackage = await projectApi.importSignedPackage('dest', signedPackage, packageFiles);
+T(importedPackage.added === 1 && importedPackage.release.version === '1.2.3' &&
+  storedDocs.some(file => file.name === 'dest/shared/component.html' && file.text.includes('Shared component')),
+  'importa archivos firmados de un paquete confiable a otro proyecto sin perder rutas');
+let collisionRejected = false;
+try { await projectApi.importSignedPackage('dest', signedPackage, packageFiles); } catch { collisionRejected = true; }
+T(collisionRejected, 'la importación entre proyectos no sobrescribe archivos existentes');
+const rollbackFiles = [
+  { path: 'shared/first.html', text: '<p>First</p>' },
+  { path: 'shared/second.html', text: '<p>Second</p>' }
+];
+const rollbackPackage = await signManifest(await createManifest(rollbackFiles, 'Rollback test'), {
+  privateKey: signingPair.privateKey, publicKeyJwk: {
+    kty: signingPair.publicKey.kty, crv: signingPair.publicKey.crv, x: signingPair.publicKey.x, y: signingPair.publicKey.y
+  }, fingerprint: signingPair.fingerprint
+});
+failCreateName = 'dest/shared/second.html';
+let partialImportFailed = false;
+try { await projectApi.importSignedPackage('dest', rollbackPackage, rollbackFiles); } catch { partialImportFailed = true; }
+finally { failCreateName = ''; }
+T(partialImportFailed && !storedDocs.some(file => !file.deleted && ['dest/shared/first.html', 'dest/shared/second.html'].includes(file.name)),
+  'una falla durante la escritura revierte los archivos creados y evita una importación parcial');
+await projectApi.revokeTrustedSigner(signingPair.fingerprint);
+T((await projectApi.checkSigner(signedPackage)).status === 'revoked', 'el firmante revocado queda bloqueado por la política local');
+await projectApi.forgetTrustedSigner(signingPair.fingerprint);
+T((await projectApi.checkSigner(signedPackage)).status === 'unknown', 'eliminar una huella revocada elimina su estado local y vuelve a exigir verificación explícita');
 
 let rejected = false;
 try { await deployNetlify({ token: 'x', siteId: 'site-1234', files: [{ path: '../escape', text: 'x' }] }, async () => { throw new Error('must not fetch'); }); }
@@ -218,7 +326,13 @@ const newLabKeys = [
   'Revisar publicación',
   'Desbordamiento horizontal detectado ({document}px / {viewport}px).',
   'El destino cambió desde la revisión. Revisa la publicación de nuevo.',
-  'La comprobación encontró texto que debía estar ausente.'
+  'La comprobación encontró texto que debía estar ausente.',
+  'Canal, versión y entorno',
+  'Firmantes de confianza en este dispositivo',
+  'Importar al proyecto seleccionado',
+  'Importar suite de pruebas',
+  'El firmante no está en la lista de confianza local. Verifica su huella por un canal independiente antes de importar.',
+  'La versión, canal o entorno de publicación no cumple la política.'
 ];
 T(newLabKeys.every(key => locales.every(locale => Object.hasOwn(translations[locale], key))), 'las funciones nuevas y sus incidencias están traducidas en los siete idiomas');
 const auditSource = await readFile(new URL('../auditar.mjs', import.meta.url), 'utf8');

@@ -5,7 +5,6 @@ const MAX_FILES = 500;
 const MAX_BYTES = 8 * 1024 * 1024;
 const PBKDF2_ITERATIONS = 310_000;
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 
 function cryptoApi() {
   if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
@@ -72,7 +71,19 @@ function validateFiles(files) {
   return total;
 }
 
-export async function createManifest(files, name = 'NoduStudio package') {
+function validateRelease(release) {
+  if (release == null) return null;
+  const { version, channel, environment } = release;
+  if (typeof version !== 'string' || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(version) ||
+    !['stable', 'beta', 'preview'].includes(channel) ||
+    !['production', 'staging', 'preview'].includes(environment) ||
+    (channel === 'preview' && environment === 'production')) {
+    throw new Error('La versión, canal o entorno de publicación no cumple la política.');
+  }
+  return { version, channel, environment };
+}
+
+export async function createManifest(files, name = 'NoduStudio package', release = null) {
   validateFiles(files);
   const entries = [];
   for (const file of files) {
@@ -80,12 +91,15 @@ export async function createManifest(files, name = 'NoduStudio package') {
     entries.push({ path: file.path, size: bytes.byteLength, sha256: await digestHex(bytes) });
   }
   entries.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  return {
+  const manifest = {
     format: FORMAT,
     name: String(name || '').trim().slice(0, 100) || 'NoduStudio package',
     algorithm: 'SHA-256',
     files: entries
   };
+  const releaseInfo = validateRelease(release);
+  if (releaseInfo) manifest.release = releaseInfo;
+  return manifest;
 }
 
 export async function createSigningKey() {
@@ -158,13 +172,15 @@ export async function unlockSigningKey(envelope, passphrase) {
 }
 
 function canonicalManifest(manifest) {
-  return json({
+  const canonical = {
     format: manifest.format,
     name: manifest.name,
     algorithm: manifest.algorithm,
     files: manifest.files.map(({ path, size, sha256 }) => ({ path, size, sha256 }))
       .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
-  });
+  };
+  if (manifest.release) canonical.release = validateRelease(manifest.release);
+  return json(canonical);
 }
 
 function exactKeys(value, expected) {
@@ -189,7 +205,7 @@ export async function signManifest(manifest, key) {
     throw new Error('No se puede firmar un manifiesto no válido o una clave bloqueada.');
   }
   if (typeof manifest.name !== 'string' || manifest.name.length > 100 || manifest.algorithm !== 'SHA-256' ||
-    !exactKeys(manifest, ['format', 'name', 'algorithm', 'files']) ||
+    !exactKeys(manifest, manifest.release ? ['format', 'name', 'algorithm', 'files', 'release'] : ['format', 'name', 'algorithm', 'files']) ||
     !manifest.files.every(file => file && exactKeys(file, ['path', 'size', 'sha256']) && safePath(file.path) &&
       file.path.toLowerCase() !== MANIFEST_PATH.toLowerCase() &&
       Number.isSafeInteger(file.size) && file.size >= 0 && /^[a-f0-9]{64}$/.test(file.sha256))) {
@@ -200,6 +216,7 @@ export async function signManifest(manifest, key) {
     manifest.files.reduce((sum, file) => sum + file.size, 0) > MAX_BYTES || !validPublicJwk(key.publicKeyJwk)) {
     throw new Error('No se puede firmar un manifiesto no válido o una clave bloqueada.');
   }
+  if (manifest.release) validateRelease(manifest.release);
   const publicKey = key.publicKeyJwk;
   const signature = await cryptoApi().subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' }, key.privateKey,
@@ -219,13 +236,16 @@ export async function verifyManifest(envelope, files) {
       envelope.manifest.algorithm !== 'SHA-256' || !Array.isArray(envelope.manifest.files) ||
       envelope.manifest.files.length < 1 || envelope.manifest.files.length > MAX_FILES ||
       typeof envelope.manifest.name !== 'string' || envelope.manifest.name.length > 100 ||
-      !exactKeys(envelope.manifest, ['format', 'name', 'algorithm', 'files']) ||
+      !exactKeys(envelope.manifest, envelope.manifest.release
+        ? ['format', 'name', 'algorithm', 'files', 'release']
+        : ['format', 'name', 'algorithm', 'files']) ||
       !exactKeys(envelope, ['format', 'manifest', 'signer', 'signature']) ||
       !exactKeys(envelope.signer, ['algorithm', 'publicKey', 'fingerprint']) ||
       envelope.signer.algorithm !== 'ECDSA-P256-SHA256' || !validPublicJwk(envelope.signer.publicKey) ||
       !/^[a-f0-9]{64}$/.test(envelope.signer.fingerprint)) {
       return { valid: false, reason: 'El manifiesto firmado tiene un formato no compatible.' };
     }
+    if (envelope.manifest.release) validateRelease(envelope.manifest.release);
     validateFiles(files);
     const actualByPath = new Map(files.map(file => [file.path.toLowerCase(), file]));
     const expectedPaths = new Set();
@@ -233,9 +253,6 @@ export async function verifyManifest(envelope, files) {
       if (!item || !safePath(item.path) || item.path.toLowerCase() === MANIFEST_PATH.toLowerCase() ||
         !Number.isSafeInteger(item.size) || item.size < 0 || !/^[a-f0-9]{64}$/.test(item.sha256) ||
         expectedPaths.has(item.path.toLowerCase())) {
-        return { valid: false, reason: 'El manifiesto contiene entradas no válidas o repetidas.' };
-      }
-      if (expectedPaths.has(item.path.toLowerCase())) {
         return { valid: false, reason: 'El manifiesto contiene entradas no válidas o repetidas.' };
       }
       expectedPaths.add(item.path.toLowerCase());
@@ -259,6 +276,28 @@ export async function verifyManifest(envelope, files) {
     return { valid, reason: valid ? '' : 'La firma digital no es válida.', fingerprint: actualFingerprint, name: envelope.manifest.name };
   } catch (error) {
     return { valid: false, reason: error?.message || 'No se pudo verificar el paquete.' };
+  }
+}
+
+export async function signerTrust(envelope, trustedSigners = []) {
+  try {
+    const jwk = envelope?.signer?.publicKey;
+    if (envelope?.signer?.algorithm !== 'ECDSA-P256-SHA256' || !validPublicJwk(jwk)) {
+      return { status: 'invalid', fingerprint: '', label: '' };
+    }
+    const actual = await fingerprint(jwk);
+    if (actual !== envelope.signer.fingerprint) return { status: 'invalid', fingerprint: actual, label: '' };
+    const record = Array.isArray(trustedSigners)
+      ? trustedSigners.find(item => item?.fingerprint === actual)
+      : null;
+    if (!record) return { status: 'unknown', fingerprint: actual, label: '' };
+    return {
+      status: record.status === 'revoked' ? 'revoked' : 'trusted',
+      fingerprint: actual,
+      label: String(record.label || '')
+    };
+  } catch {
+    return { status: 'invalid', fingerprint: '', label: '' };
   }
 }
 

@@ -17,7 +17,7 @@ Abre <http://localhost:8000>. Para la configuración de Firebase, publicación y
 - **Launcher:** catálogo, notificaciones, idioma y tema globales, preferencias, conectores informativos, sincronización manual y exportación ZIP.
 - **IDE:** editor de código, ejecución, proyectos, importación/exportación, historial de versiones y herramientas de planificación. La guía funcional y de desarrollo está en [`LEEME.md`](LEEME.md).
 - **Graphics:** lienzo por capas, editor web aislado, herramientas visuales, importación/exportación, editor Fabric.js y conexión opcional con Photopea. Los puntos de recuperación incluyen el lienzo por capas y el editor web; son locales y no incluyen el documento separado de Fabric.js.
-- **Labs:** auditoría multipágina, comprobaciones literales, preflight, historial local, estado de Netlify/GitHub Pages, enlaces a dominios y variables, manifiestos SHA-256, firmas ECDSA y licencias verificables. Labs es **0.3.0 Alpha**; consulta [`LEEME.md`](LEEME.md) antes de publicar o firmar paquetes.
+- **Labs:** auditoría multipágina, comprobaciones exportables, preflight, perfiles de release, estado de despliegues, paquetes firmados entre proyectos y confianza/revocación local de firmantes. Labs es **0.4.0 Alpha**; consulta [`LEEME.md`](LEEME.md) antes de publicar, importar o firmar paquetes.
 - **AI:** consultas a OpenAI, Anthropic y Google con una clave API propia. Las peticiones se envían directamente al proveedor; consulta la guía para conocer el tratamiento de claves, contexto y costes.
 
 El foro y la biblioteca son compartidos. Las conexiones externas que no estén implementadas se muestran como información y enlaces; la app no simula su autenticación.
@@ -26,7 +26,7 @@ El acceso admite Google, correo y modo sin cuenta. El Launcher ofrece selectores
 
 ## Experiencia y versiones actuales
 
-El Launcher está en **1.0.9 Beta**, el IDE en **1.1.7 Beta**, Graphics en **0.8.1 Alpha** y Labs en **0.3.0 Alpha**; cada producto conserva su ciclo de versión. Tras autenticarse, la aplicación abre el Launcher de inmediato, sin una pantalla de bienvenida temporizada. Desde ahí se elige un producto; los accesos del Inicio muestran el contexto correcto (incluido NoduStudio AI), y las secciones internas mantienen activa la categoría correspondiente en la navegación.
+El Launcher está en **1.0.9 Beta**, el IDE en **1.1.7 Beta**, Graphics en **0.8.1 Alpha** y Labs en **0.4.0 Alpha**; cada producto conserva su ciclo de versión. Tras autenticarse, la aplicación abre el Launcher de inmediato, sin una pantalla de bienvenida temporizada. Desde ahí se elige un producto; los accesos del Inicio muestran el contexto correcto (incluido NoduStudio AI), y las secciones internas mantienen activa la categoría correspondiente en la navegación.
 
 Los menús y diálogos compartidos usan semántica modal, limitan el foco al contenido abierto, admiten `Escape`, bloquean la interacción de fondo y devuelven el foco al control que los abrió. En móvil, las barras de herramientas pueden desplazarse dentro de su área sin ensanchar la página y los selectores de color de Ajustes tienen un área táctil visible. Graphics prioriza el lienzo en móvil, deja los controles y capas a continuación y permite desplazar su barra de modos sin ampliar la página. El historial de versiones ofrece una lista seleccionable cuando aún no se ha indicado un archivo. Estas mejoras y sus límites se documentan en `LEEME.md` y en **Versiones y novedades** dentro de la app; la interfaz está disponible en ocho idiomas (español y siete diccionarios de traducción).
 
@@ -46,6 +46,7 @@ Los puntos de recuperación de Graphics se guardan en este dispositivo. Conserva
 - En cualquier producto, los menús y diálogos compartidos devuelven el foco al control que los abrió al cerrarse.
 - En Graphics, los controles **Crear punto de recuperación** y **Versiones guardadas** están en el panel de herramientas; el diálogo confirma antes de restaurar.
 - **NoduStudio Labs** documenta la auditoría multipágina, las pruebas guardadas, la medición responsive aislada, el preflight y el historial local; exige confirmar los archivos y el destino antes de publicar.
+- **Labs 0.4** amplía la calidad con suites JSON portables de comprobaciones literales; permite fijar canales, versiones SemVer, entornos y destinos en perfiles locales; guarda consultas manuales de estado y admite verificar e importar paquetes firmados en otro proyecto sin sobrescribir rutas. La confianza de firmantes requiere comparar explícitamente la huella SHA-256 por un canal independiente; las claves embebidas en ZIP no se confían automáticamente.
 - Esta guía describe el alcance general. [`LEEME.md`](LEEME.md) documenta configuración, almacenamiento, desarrollo, publicación y funciones detalladas.
 
 ## Licencia y seguridad
