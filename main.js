@@ -11,7 +11,7 @@
  *   - El valor que devuelve init() es su API pública: otros la piden con app.use('datos').
  *   - Un módulo nunca importa a otro: se comunican por app.use() y por app.bus.
  *
- * Rutas: #/launcher  #/inicio  #/ide/ID  #/social  #/biblioteca  #/perfil
+ * Rutas: #/launcher  #/inicio  #/ide/ID  #/labs  #/social  #/biblioteca  #/perfil
  * Seguridad: todo texto que venga de datos se escapa con esc() antes de usar innerHTML.
  */
 export const $ = (s, r = document) => r.querySelector(s);
@@ -25,7 +25,7 @@ export const MODULES = [
   ['lenguajes', './editor/lenguajes.js'], ['ejecutar', './ejecucion/ejecutar.js'], ['archivos', './proyectos/archivos.js'], ['insertar', './editor/insertar.js'], ['versiones', './proyectos/versiones.js'], ['ide', './editor/ide.js'], ['ia', './ia/asistente.js'],
   ['notificaciones', './plataforma/notificaciones.js'], ['muroforo', './comunidad/muro-foro.js'], ['recursos', './biblioteca/recursos.js'], ['legal', './cuenta/legal.js'],
   ['moderacion', './negocio/admin-moderacion.js'], ['comentarios', './ayuda/comentarios.js'], ['plazos', './proyectos/plazos.js'], ['planificador', './proyectos/planificador.js'], ['creador', './proyectos/creador.js'],
-  ['engine', './engine/engine.js'], ['graphics', './graphics/graphics.js']
+  ['engine', './engine/engine.js'], ['graphics', './graphics/graphics.js'], ['labs', './labs/labs.js']
 ];
 /** Módulos planificados que todavía NO existen (no se cargan, así no hay errores 404 en la consola). */
 export const PROXIMOS = [

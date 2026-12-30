@@ -176,6 +176,7 @@ export default {
     await datos.localOnly();
     const claves = Object.create(null);
     const historiales = new Map(), contextos = new Map();
+    let labsContextPending = null;
     const contextoSeguro = archivo => archivo && typeof archivo === 'object'
       ? { nombre: String(archivo.nombre || ''), texto: String(archivo.texto || '').slice(0, MAX_CONTEXTO) }
       : null;
@@ -189,6 +190,13 @@ export default {
       if (!['graphics', 'ai'].includes(scope)) throw new Error('Producto de IA no compatible.');
       contextos.set(scope, contextoSeguro(archivo));
       app.navigate(`ia?scope=${scope}`);
+    }
+
+    function abrirLabs(context) {
+      const safe = contextoSeguro(context);
+      if (!safe) throw new Error('El informe de Labs no es válido.');
+      labsContextPending = safe;
+      app.navigate('ia?scope=ide');
     }
 
     function paginaConectores(el) {
@@ -382,6 +390,13 @@ export default {
           errorBox.textContent = error.message || t('No se pudo cargar el contexto del módulo.');
         }
       });
+      if (scope === 'ide' && labsContextPending) {
+        targetContext = labsContextPending;
+        contextos.set('ide', labsContextPending);
+        targetSelect.value = 'ide';
+        promptInput.value = t('Analiza el informe de NoduStudio Labs, prioriza los problemas y explica cómo corregirlos. No modifiques ni publiques el proyecto.');
+        labsContextPending = null;
+      }
       const enviar = async e => {
         e.preventDefault(); errorBox.textContent = '';
         const pregunta = promptInput.value.trim();
@@ -502,7 +517,7 @@ export default {
       const offAuth = bus.on('auth:user', quitarClave);
       return () => { vivo = false; controlador?.abort(); offAuth(); form.removeEventListener('submit', enviar); imageForm.removeEventListener('submit', generarImagen); limpiar.removeEventListener('click', limpiarChat); menu.removeEventListener('click', abrirMenu); tabs.removeEventListener('click', cambiarVista); el.removeEventListener('click', recordsClick); };
     }
-    return { abrir, abrirProducto, _pantalla: pantalla, _conectores: paginaConectores };
+    return { abrir, abrirProducto, abrirLabs, _pantalla: pantalla, _conectores: paginaConectores };
   },
   routes: {
     ia: (el, ctx, app) => app.use('ia')._pantalla(el, ctx),

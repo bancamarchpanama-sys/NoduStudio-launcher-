@@ -2,12 +2,14 @@ import { esc, VERSION, CAMBIOS_VERSION } from './main.js';
 import { TABLERO_VERSION } from './interfaz/ui.js';
 import { GRAPHICS_VERSION, GRAPHICS_CHANGES } from './graphics/metadata.js';
 import { AI_VERSION, AI_CHANGES } from './ia/metadata.js';
+import { LABS_VERSION, LABS_CHANGES } from './labs/metadata.js';
 import { conectarPreferencias, preferenciasHTML } from './interfaz/preferencias.js';
 
-export const LAUNCHER_VERSION = '1.0.7 Beta';
+export const LAUNCHER_VERSION = '1.0.8 Beta';
 
 const LAUNCHER_CHANGES = {
   added: [
+    'NoduStudio Labs debuta con análisis web, vista previa aislada y publicación explícita a Netlify o GitHub Pages.',
     'En Sincronizador local, revisa los archivos pendientes agrupados por proyecto. Sincronizar todo requiere sesión, conexión y modo nube; Exportar todo (ZIP) descarga la biblioteca local sin subirla.',
     'Catálogo de productos y acceso integrado al IDE.',
     'Notas de versión independientes para cada producto de la Suite.',
@@ -45,8 +47,12 @@ const PRODUCTS = [
   },
   {
     name: 'NoduStudio Labs',
-    description: 'Servicios web, microservidores, alojamiento, pruebas y despliegue de aplicaciones.',
-    icon: 'labs'
+    description: 'Analiza proyectos web, detecta referencias rotas, prueba en una vista aislada y publica en Netlify o GitHub Pages.',
+    icon: 'labs',
+    available: true,
+    route: 'labs',
+    action: 'Abrir NoduStudio Labs',
+    version: LABS_VERSION
   },
   {
     name: 'NoduStudio AI',
@@ -87,9 +93,10 @@ function card(product, t) {
     ? `<span class="suite-card-version">${esc(t('Versión'))} ${esc(product.version)}</span>`
     : '';
   const body = `${icon}${state}<span class="suite-card-copy"><span class="suite-card-title-row"><span class="suite-card-title">${esc(product.name)}</span>${version}</span><span class="suite-card-description">${esc(t(product.description))}</span><span class="suite-card-action">${esc(t(product.available ? product.action || 'Abrir NoduStudio IDE' : 'Parte de la Suite'))}<span aria-hidden="true">↗</span></span></span>`;
+  const cardStyle = product.icon === 'labs' ? 'suite-card-labs' : product.route === 'graphics' ? 'suite-card-graphics' : product.icon === 'ai' ? 'suite-card-ai' : 'suite-card-ide';
 
   return product.available
-    ? `<a class="suite-card ${product.route === 'graphics' ? 'suite-card-graphics' : product.icon === 'ai' ? 'suite-card-ai' : 'suite-card-ide'}" href="#/${esc(product.route || 'inicio')}" aria-label="${esc(t(product.action || 'Abrir NoduStudio IDE'))}">${body}</a>`
+    ? `<a class="suite-card ${cardStyle}" href="#/${esc(product.route || 'inicio')}" aria-label="${esc(t(product.action || 'Abrir NoduStudio IDE'))}">${body}</a>`
     : `<article class="suite-card suite-card-soon" aria-disabled="true">${body}</article>`;
 }
 
@@ -336,6 +343,12 @@ function renderUpdates(el, app) {
       version: GRAPHICS_VERSION,
       available: true,
       changes: GRAPHICS_CHANGES
+    },
+    {
+      name: 'NoduStudio Labs',
+      version: LABS_VERSION,
+      available: true,
+      changes: LABS_CHANGES
     },
     {
       name: 'NoduStudio AI',

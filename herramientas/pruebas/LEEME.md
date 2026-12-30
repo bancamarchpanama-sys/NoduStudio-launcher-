@@ -19,6 +19,7 @@ Todas viven aquí para que no se pierdan. Se ejecutan desde la carpeta raíz del
 | `node herramientas/pruebas/resaltado.mjs` | solo Node | minimapa y colores del código: tokens, trazado, contraste |
 | `node herramientas/pruebas/ide.mjs` | solo Node | búsqueda en todos los archivos |
 | `node herramientas/pruebas/ia.mjs` | solo Node | endpoints, cabeceras, respuestas y errores de OpenAI, Anthropic y Gemini; confirma que la clave no aparece en URL ni cuerpo |
+| `node herramientas/pruebas/labs.mjs` | solo Node | diagnósticos web, rutas y secretos, clientes Netlify/GitHub Pages con `fetch` simulado y cobertura de traducciones |
 | `node herramientas/pruebas/comentarios.mjs` | solo Node | comentarios y reportes: validar, enviar, límite diario, reglas y gestión desde el panel |
 | `node herramientas/pruebas/zip.mjs` | solo Node (Python opcional) | el ZIP: crear, leer, ataques (zip slip y bombas ZIP), importar y exportar proyectos |
 | `node herramientas/pruebas/legal.mjs` | solo Node | textos legales: coherencia es/en, datos del responsable, y que lo que prometen existe en la app |

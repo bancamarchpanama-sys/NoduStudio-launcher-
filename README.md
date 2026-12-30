@@ -1,6 +1,6 @@
 # NoduStudio Suite
 
-NoduStudio Suite reúne el Launcher, NoduStudio IDE, Graphics y AI en una aplicación web estática. Desde el Launcher se abren los productos disponibles, se revisan las novedades y se gestionan los archivos locales. Labs, Sound y otras capacidades de Engine están anunciados como próximos; no se presentan como funciones ya disponibles.
+NoduStudio Suite reúne el Launcher, NoduStudio IDE, Graphics, Labs y AI en una aplicación web estática. Desde el Launcher se abren los productos disponibles, se revisan las novedades y se gestionan los archivos locales. Sound y otras capacidades de Engine siguen anunciados como próximos.
 
 ## Ejecutar
 
@@ -17,6 +17,7 @@ Abre <http://localhost:8000>. Para la configuración de Firebase, publicación y
 - **Launcher:** catálogo, notificaciones, idioma y tema globales, preferencias, conectores informativos, sincronización manual y exportación ZIP.
 - **IDE:** editor de código, ejecución, proyectos, importación/exportación, historial de versiones y herramientas de planificación. La guía funcional y de desarrollo está en [`LEEME.md`](LEEME.md).
 - **Graphics:** lienzo por capas, editor web aislado, herramientas visuales, importación/exportación, editor Fabric.js y conexión opcional con Photopea. Los puntos de recuperación incluyen el lienzo por capas y el editor web; son locales y no incluyen el documento separado de Fabric.js.
+- **Labs:** diagnóstico estático de proyectos web, vista previa aislada, revisión opcional del informe con NoduStudio AI y publicación confirmada en Netlify o GitHub Pages. Consulta [`LEEME.md`](LEEME.md) antes de publicar: los archivos publicados pueden ser públicos y las integraciones requieren tokens propios.
 - **AI:** consultas a OpenAI, Anthropic y Google con una clave API propia. Las peticiones se envían directamente al proveedor; consulta la guía para conocer el tratamiento de claves, contexto y costes.
 
 El foro y la biblioteca son compartidos. Las conexiones externas que no estén implementadas se muestran como información y enlaces; la app no simula su autenticación.
@@ -36,6 +37,7 @@ Los puntos de recuperación de Graphics se guardan en este dispositivo. Conserva
 - En la cabecera del Launcher, **Versiones y novedades** presenta la versión, novedades, correcciones, incidencias y trabajo en curso de cada producto disponible.
 - En la pantalla principal del Launcher, **Sincronizador local** explica y ejecuta la sincronización o exportación de los archivos del IDE.
 - En Graphics, los controles **Crear punto de recuperación** y **Versiones guardadas** están en el panel de herramientas; el diálogo confirma antes de restaurar.
+- **NoduStudio Labs** analiza los proyectos web locales, ofrece vista previa aislada y exige confirmar antes de publicar archivos en un servicio externo.
 - Esta guía describe el alcance general. [`LEEME.md`](LEEME.md) documenta configuración, almacenamiento, desarrollo, publicación y funciones detalladas.
 
 ## Licencia y seguridad

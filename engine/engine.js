@@ -1,7 +1,9 @@
 import graphicsApi from './apis/graphics.js';
+import labsApi from './apis/labs.js';
 
 const APIS = new Map([
-  ['graphics', graphicsApi]
+  ['graphics', graphicsApi],
+  ['labs', labsApi]
 ]);
 
 export default {

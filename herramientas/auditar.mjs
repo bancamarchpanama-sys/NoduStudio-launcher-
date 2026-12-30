@@ -35,7 +35,7 @@ const idi = {}; for (const c of ['en', 'fr', 'de', 'zh', 'ja', 'it', 'pt']) { co
 new Set(Object.values(idi)).size > 1 ? E('i18n: los idiomas no tienen las mismas claves') : OK(`i18n: ${Object.keys(idi).length} idiomas con las mismas claves`);
 // textos escritos en el código que no están en las traducciones (se verían en español en los otros idiomas).
 // El panel de moderación (admin-moderacion.js) se excluye: es solo en español porque lo usa el responsable del servicio.
-{ const dic = new Set(Object.keys((await import(join(R, 'interfaz/i18n/en.js'))).default)), falta = new Set();
+{ const dic = new Set([...Object.keys((await import(join(R, 'interfaz/i18n/en.js'))).default), ...Object.keys((await import(join(R, 'interfaz/i18n/labs.js'))).default.en)]), falta = new Set();
   for (const f of js.filter(x => !x.endsWith('admin-moderacion.js') && !x.endsWith('plantillas.js'))) { const src = readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n');
     for (const m of src.matchAll(/\b[tT]\(([^()]*?)\)/g)) for (const q of m[1].matchAll(/'((?:\\.|[^'\\\n])+)'/g)) if (/[A-Za-zÁÉÍÓÚáéíóúñ]/.test(q[1]) && !dic.has(q[1])) falta.add(q[1]);
     for (const m of src.matchAll(/\b(?:titulo|label|ok|txt|texto)\s*:\s*'((?:\\.|[^'\\\n])+)'|\bconfirmar\('((?:\\.|[^'\\\n])+)'(?:,\s*'((?:\\.|[^'\\\n])+)')?/g)) for (const x of m.slice(1)) if (x && /[A-Za-zÁÉÍÓÚáéíóúñ]/.test(x) && !dic.has(x)) falta.add(x); }

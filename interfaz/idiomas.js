@@ -17,7 +17,7 @@ export default {
   async init(app) {
     const datos = app.use('datos'), faltan = new Set(); await datos.localOnly();
     let cod = datos.setting('idioma') || detectar(), dic = null;
-    const cargar = async c => { try { dic = c === 'es' ? null : (await import(`./i18n/${c}.js`)).default; cod = c; } catch (e) { dic = null; cod = 'es'; console.warn('[idiomas] no se pudo cargar', c); } if (typeof document !== 'undefined') document.documentElement.lang = cod; };
+    const cargar = async c => { try { dic = c === 'es' ? null : { ...(await import(`./i18n/${c}.js`)).default, ...(await import('./i18n/labs.js')).default[c] }; cod = c; } catch (e) { dic = null; cod = 'es'; console.warn('[idiomas] no se pudo cargar', c); } if (typeof document !== 'undefined') document.documentElement.lang = cod; };
     await cargar(cod);
     let T = crearT(dic, faltan);
     return {

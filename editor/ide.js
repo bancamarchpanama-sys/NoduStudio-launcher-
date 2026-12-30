@@ -267,6 +267,11 @@ export default {
           { ico: 'file', txt: 'Exportar este archivo', fn: () => arch()?.exportarArchivo(doc) },
           { ico: 'edit', txt: 'Renombrar', fn: async () => { const n = await arch()?.pedirNombre(doc.name, 'Renombrar'); if (n) { await guardar(); await arch().renombrar(doc.id, n); abrir(doc.id); } } },
           { ico: 'trash', txt: 'Eliminar', peligro: true, fn: async () => { if (await ui().confirmar('¿Eliminar este archivo?', 'Eliminar', true)) { await arch().borrar(doc.id); abiertos = abiertos.filter(i => i !== doc.id); doc = null; await siguiente(); } } },
+          ...(app.has('engine') ? [{ ico: 'play', txt: 'Abrir en NoduStudio Labs', fn: async () => {
+            await guardar();
+            const project = doc?.name.includes('/') ? doc.name.split('/')[0] : '';
+            app.navigate(project ? `labs?project=${encodeURIComponent(project)}` : 'labs');
+          } }] : []),
           { ico: 'wand', txt: 'Asistente IA', ruta: 'ia' }, { ico: 'folder', txt: 'Mis proyectos', ruta: 'proyectos' }] });
       };
       el.addEventListener('click', click);
