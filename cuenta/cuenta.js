@@ -34,33 +34,11 @@ export default {
   async init(app) {
     const datos = app.use('datos'), bus = app.bus, ganchos = [], t = k => (app.has('idiomas') ? app.use('idiomas').T(k) : k);
     const errMsg = e => t(ERR[e?.code] ?? e?.code ?? e?.message ?? 'Error');
-    const DURACION_CARGA = 1400, MARCA_ACCESO = 'nodustudio:acceso-pendiente';
-    let user = null, modo = null, F = null, enlazado = false, esperando = false, accesoSolicitado = false, bienvenida = false, bienvenidaTimer = 0;
+    let user = null, modo = null, F = null, enlazado = false, esperando = false;
     let driveToken = null, driveTokenExpires = 0, driveUid = null;
     const ir = p => { if (location.hash === '#/' + p) app.render(); else location.hash = '#/' + p; };
     const emitir = () => { bus.emit('auth:user', user); bus.emit('auth:modo', modo); };
     const aviso = e => { const m = errMsg(e); if (m) app.toast(m); };
-    const marcarAcceso = () => {
-      accesoSolicitado = true;
-      try { globalThis.sessionStorage?.setItem(MARCA_ACCESO, '1'); } catch (e) { console.warn('[cuenta] no se pudo guardar el acceso pendiente', e); }
-    };
-    const consumirAcceso = () => {
-      let resultado = accesoSolicitado; accesoSolicitado = false;
-      try { resultado ||= globalThis.sessionStorage?.getItem(MARCA_ACCESO) === '1'; globalThis.sessionStorage?.removeItem(MARCA_ACCESO); }
-      catch (e) { console.warn('[cuenta] no se pudo leer el acceso pendiente', e); }
-      return resultado;
-    };
-    const cancelarMarcaAcceso = () => {
-      accesoSolicitado = false;
-      try { globalThis.sessionStorage?.removeItem(MARCA_ACCESO); } catch (e) { console.warn('[cuenta] no se pudo limpiar el acceso pendiente', e); }
-    };
-    const cancelarBienvenida = () => { clearTimeout(bienvenidaTimer); bienvenida = false; };
-    const iniciarBienvenida = () => {
-      cancelarBienvenida(); bienvenida = true;
-      bienvenidaTimer = setTimeout(() => { bienvenida = false; ir('launcher'); }, DURACION_CARGA);
-      bienvenidaTimer?.unref?.();
-    };
-
     /* ---------- Firebase Auth ---------- */
     async function nube() {
       await datos.localOnly(false); F = await datos.firebase();
@@ -70,22 +48,21 @@ export default {
           esperando = false;
           if (driveUid !== x?.uid) { driveToken = null; driveTokenExpires = 0; driveUid = x?.uid || null; }
           user = x ? { uid: x.uid, email: x.email, nombre: x.displayName || '', verificado: x.emailVerified, proveedores: x.providerData.map(p => p.providerId) } : null;
-          if (x) { modo = 'nube'; if (consumirAcceso()) iniciarBienvenida(); }
-          else { if (bienvenida) cancelarBienvenida(); if (modo === 'nube') modo = null; }
+          if (x) modo = 'nube';
+          else if (modo === 'nube') modo = null;
           if (x) x.getIdTokenResult?.().then(r => { if (user && user.uid === x.uid && !!r.claims.admin !== !!user.admin) { user.admin = !!r.claims.admin; emitir(); if (user.admin) app.render(); } }).catch(() => {});   // reclamo admin (lo pone servidor/set-admin.js)
           emitir(); app.render();
         });
-        F.u.getRedirectResult?.(F.auth).catch(e => { cancelarMarcaAcceso(); aviso(e); });
+        F.u.getRedirectResult?.(F.auth).catch(aviso);
       }
       return F;
     }
     async function loginGoogle() {
       try {
-        marcarAcceso();
         const f = await nube(), p = new f.u.GoogleAuthProvider(); await datos.setSetting('sesion', true);
         if (iosPWA()) return await f.u.signInWithRedirect(f.auth, p);        // iPhone con la app instalada: la ventana emergente falla
         await f.u.signInWithPopup(f.auth, p); return true;
-      } catch (e) { cancelarMarcaAcceso(); await datos.setSetting('sesion', !!user); aviso(e); return false; }
+      } catch (e) { await datos.setSetting('sesion', !!user); aviso(e); return false; }
     }
     async function conectarGoogleDrive() {
       if (modo === 'invitado' || !user) throw new Error(t('Inicia sesión para conectar Google Drive.'));
@@ -152,20 +129,19 @@ export default {
     }
     async function correo(tipo, email, clave, nombre) {
       try {
-        marcarAcceso();
         const f = await nube(); await datos.setSetting('sesion', true);
         if (tipo === 'nuevo') {
           const c = await f.u.createUserWithEmailAndPassword(f.auth, email, clave);
           if (nombre) await ponerNombre(nombre, c.user);
-          await f.u.sendEmailVerification(c.user).catch(() => {}); app.toast(t('Cuenta creada. Revisa tu correo para verificarla'));
+          try { await f.u.sendEmailVerification(c.user); app.toast(t('Cuenta creada. Revisa tu correo para verificarla')); }
+          catch (e) { console.warn('[cuenta] no se pudo enviar el correo de verificación', e); app.toast(t('Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.')); }
         } else await f.u.signInWithEmailAndPassword(f.auth, email, clave);
         return true;
-      } catch (e) { cancelarMarcaAcceso(); await datos.setSetting('sesion', !!user); aviso(e); return false; }
+      } catch (e) { await datos.setSetting('sesion', !!user); aviso(e); return false; }
     }
     async function olvido(email) { try { const f = await nube(); await f.u.sendPasswordResetEmail(f.auth, email); app.toast(t('Si el correo existe, te hemos enviado un enlace')); } catch (e) { aviso(e); } }
     async function invitado() { await datos.localOnly(true); await datos.setSetting('sesion', false); user = null; modo = 'invitado'; emitir(); ir('launcher'); }
     async function salir() {
-      cancelarMarcaAcceso(); cancelarBienvenida();
       if (modo === 'invitado') { await datos.localOnly(false); modo = null; emitir(); return ir('login'); }
       try { await F.u.signOut(F.auth); await datos.setSetting('sesion', false); } catch (e) { aviso(e); }
     }
@@ -264,21 +240,6 @@ export default {
       return () => { desconectarPreferencias(); el.removeEventListener('click', click); el.removeEventListener('submit', envia); };
     }
 
-    function cargando(el) {
-      el.innerHTML = `<section class="suite-login-loading" aria-label="${esc(t('Preparando NoduStudio Suite'))}">
-        <div class="suite-login-loading-card">
-          <div class="suite-login-loading-brand"><img src="assets/iconos/marca.png" alt="" width="44" height="44"><span>NoduStudio <b>Suite</b></span></div>
-          <p class="suite-kicker">${esc(t('Verificando el acceso'))}</p>
-          <h1>${esc(t('Preparando NoduStudio Suite'))}</h1>
-          <p class="suite-login-loading-status" aria-live="polite">${esc(t('Cargando el catálogo de productos'))}</p>
-          <div class="suite-login-progress" role="progressbar" aria-label="${esc(t('Preparando NoduStudio Suite'))}" aria-valuemin="0" aria-valuemax="100"><span></span></div>
-        </div>
-      </section>`;
-      const progress = el.querySelector('.suite-login-progress > span');
-      progress.style.animationDuration = `${DURACION_CARGA}ms`;
-      return () => {};
-    }
-
     /* ---------- Perfil ---------- */
     function perfil(el) {
       const nube_ = modo === 'nube', conClave = nube_ && user.proveedores.includes('password');
@@ -305,6 +266,7 @@ export default {
             const r = await dialogo({ titulo: 'Eliminar cuenta', texto: 'Se borrarán tu cuenta, tus datos en la nube y tus publicaciones. Tus proyectos de este dispositivo se conservan. Escribe ELIMINAR (o DELETE) para confirmar.', peligro: true, ok: 'Eliminar',
               campos: [{ id: 'x', label: 'Confirmación' }, ...(conClave ? [{ id: 'k', label: 'Contraseña', tipo: 'password' }] : [])] });
             if (r && ['ELIMINAR', 'DELETE'].includes(r.x.trim().toUpperCase())) { await borrar(r.k); app.toast(t('Cuenta eliminada')); }
+            else if (r) app.toast(t('Escribe ELIMINAR o DELETE para confirmar.'));
           }
         } catch (x) { aviso(x); }
       };
@@ -313,8 +275,7 @@ export default {
 
     /* ---------- Arranque ---------- */
     app.guard = ctx => {
-      if (bienvenida && ctx.name !== 'cargando') return 'cargando';
-      if (ctx.name === 'cargando' && !bienvenida) return modo ? 'launcher' : 'login';
+      if (ctx.name === 'cargando') return modo ? 'launcher' : 'login';
       if (esperando) return null;
       if (!modo && ctx.name !== 'login' && ctx.name !== 'legal') return 'login';
       if (modo && ctx.name === 'login') return 'launcher';
@@ -325,7 +286,7 @@ export default {
       esperando = true;
       nube().catch(() => { esperando = false; modo = 'invitado'; emitir(); app.toast(t('Sin conexión: trabajas en modo local')); app.render(); });
     }
-    return { usuario: () => user, modo: () => modo, invitado, loginGoogle, conectarGoogleDrive, estadoGoogleDrive, desconectarGoogleDrive, guardarGoogleDrive, correo, olvido, salir, exportar, borrar, alEliminar: fn => ganchos.push(fn), _login: login, _perfil: perfil, _cargando: cargando };
+    return { usuario: () => user, modo: () => modo, invitado, loginGoogle, conectarGoogleDrive, estadoGoogleDrive, desconectarGoogleDrive, guardarGoogleDrive, correo, olvido, salir, exportar, borrar, alEliminar: fn => ganchos.push(fn), _login: login, _perfil: perfil };
   },
-  routes: { login: (el, ctx, app) => app.use('cuenta')._login?.(el), perfil: (el, ctx, app) => app.use('cuenta')._perfil?.(el), cargando: (el, ctx, app) => app.use('cuenta')._cargando?.(el) }
+  routes: { login: (el, ctx, app) => app.use('cuenta')._login?.(el), perfil: (el, ctx, app) => app.use('cuenta')._perfil?.(el) }
 };

@@ -1047,5 +1047,13 @@ export default {
  "Graphics añade un editor local con Fabric.js y una conexión opcional con Photopea.": "O Graphics adiciona um editor local com Fabric.js e conexão opcional com o Photopea.",
  "Editor avanzado local con Fabric.js: objetos de texto, formas, dibujo libre e importación de imágenes.": "Editor local avançado com Fabric.js: objetos de texto, formas, desenho livre e importação de imagens.",
  "Integración opcional con Photopea para editar una imagen externa y devolverla como nueva capa PNG.": "Integração opcional com o Photopea para editar uma imagem externa e devolvê-la como nova camada PNG.",
- "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Desfazer/refazer até 30 alterações no editor avançado Fabric.js com botões ou atalhos de teclado."
+ "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Desfazer/refazer até 30 alterações no editor avançado Fabric.js com botões ou atalhos de teclado.",
+ "El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.": "Após o acesso, o Launcher abre imediatamente; a navegação mantém o contexto e os diálogos devolvem o foco.",
+ "Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.": "O excesso de largura horizontal no celular foi corrigido; o histórico agora orienta a escolha de um arquivo.",
+ "Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.": "Se abrir o histórico sem selecionar um arquivo, escolha um na lista.",
+ "El acceso rápido a Asistente IA abre NoduStudio AI.": "O atalho do assistente de IA abre o NoduStudio AI.",
+ "Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.": "Os fluxos de acesso, navegação e diálogos estão mais claros e coerentes em toda a Suite.",
+ "Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.": "A conta foi criada, mas não foi possível enviar o e-mail de verificação. Você pode solicitá-lo novamente no perfil.",
+ "Escribe ELIMINAR o DELETE para confirmar.": "Digite ELIMINAR ou DELETE para confirmar.",
+ "Elige un archivo para consultar o guardar sus versiones.": "Escolha um arquivo para consultar ou salvar suas versões."
 };

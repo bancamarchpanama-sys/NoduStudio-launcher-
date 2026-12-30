@@ -125,7 +125,7 @@ export default {
           <label class="l">${esc(t('Oscurecer el fondo'))}<input type="range" id="velo" min="0" max="90" value="${ex.velo ?? 55}"></label>
           <label class="l">${esc(t('Opacidad del editor'))}<input type="range" id="edop" min="50" max="100" value="${ex.editor ?? 88}"></label>
           <p class="mini">${esc(t('La imagen se guarda solo en este dispositivo y no se sube a ningún sitio'))}</p><button class="btn" data-a="reset-pers">${esc(t('Restablecer fuentes y fondo'))}</button></section>
-        <section data-settings-panel="general"><div class="fila-aj"><span>${esc(t('Reducir animaciones'))}</span><input type="checkbox" id="mov" ${datos.setting('sin_mov') ? 'checked' : ''} style="width:22px;height:22px"></div></section></div>`;
+        <section data-settings-panel="general"><label class="fila-aj"><span>${esc(t('Reducir animaciones'))}</span><input type="checkbox" id="mov" ${datos.setting('sin_mov') ? 'checked' : ''} style="width:22px;height:22px"></label></section></div>`;
       const aplicarPanel = nombre => {
         panelActivo = nombre;
         el.querySelectorAll('[data-settings-panel]').forEach(section => { section.hidden = section.dataset.settingsPanel !== panelActivo; });

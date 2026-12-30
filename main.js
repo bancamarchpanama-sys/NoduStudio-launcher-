@@ -67,12 +67,12 @@ export function parseHash(h) {
   return { name, params: seg.map(decodeURIComponent), q: Object.fromEntries(new URLSearchParams(q)) };
 }
 
-export const VERSION = '1.1.6 Beta';
+export const VERSION = '1.1.7 Beta';
 export const CAMBIOS_VERSION = [
   'Planificador con hoja de ruta, changelog, timeline, notas y creador de pitch exportable a PDF.',
   'Asistente de IA opcional con tus propias claves de OpenAI, Claude y Gemini.',
-  'Transiciones más fluidas entre secciones y en el acceso.',
-  'Pantalla de bienvenida tras el acceso con progreso y preparación del espacio.',
+  'El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.',
+  'Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.',
   'Conserva el correo al alternar entre iniciar sesión y crear cuenta.',
   'La versión actual y las novedades se consultan desde el acceso.'
 ];

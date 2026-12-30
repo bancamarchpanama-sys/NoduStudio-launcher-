@@ -23,6 +23,8 @@ const P = {
 };
 export const ico = (k, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k] || ''}"/></svg>`;
 export const SECCIONES = [['inicio', 'home', 'Inicio'], ['ide', 'code', 'IDE'], ['social', 'chat', 'Social'], ['biblioteca', 'book', 'Biblioteca']];
+const RUTA_SECCION = { inicio: 'inicio', ide: 'ide', proyectos: 'ide', papelera: 'ide', versiones: 'ide', planificador: 'ide', plazos: 'ide', social: 'social', publicaciones: 'social', biblioteca: 'biblioteca', guardados: 'biblioteca' };
+export const rutaSeccionActiva = ruta => RUTA_SECCION[ruta] || null;
 /** Rutas cuyo módulo aún no existe: nombre -> [título, archivo que las traerá] */
 export const PENDIENTES = {
   ide: ['IDE', 'editor/ide.js'], social: ['Social', 'comunidad/muro-foro.js'], biblioteca: ['Biblioteca', 'biblioteca/recursos.js'], proyectos: ['Mis proyectos', 'proyectos/archivos.js'],
@@ -71,7 +73,7 @@ export function homeHTML(nombre, t = k => k) {
     <section class="home-recent" aria-label="${esc(t('Continúa donde lo dejaste'))}"><div class="home-section-head"><h2>${esc(t('Continúa donde lo dejaste'))}</h2><a href="#/proyectos">${esc(t('Mis proyectos'))}${ico('back')}</a></div>
       <div id="cont" class="home-recent-content" aria-live="polite" aria-busy="true"></div></section>
     <div id="estado" class="home-status estado" aria-live="polite"></div>
-    <nav class="home-shortcuts" aria-label="${esc(t('Navegación'))}">${tarj('ide', 'code', 'IDE', 'Programa, ejecuta y guarda tus proyectos')}${tarj('planificador', 'map', 'Planificador', 'Organiza hitos, notas y presentaciones')}${tarj('ia', 'wand', 'Asistente IA', 'Usa tu propia clave API para consultar modelos')}${tarj('social', 'chat', 'Social', 'Muro y foro: comparte tu código y habla con otros')}${tarj('biblioteca', 'book', 'Biblioteca', 'Fragmentos, plantillas y ejemplos listos para usar')}</nav>
+    <nav class="home-shortcuts" aria-label="${esc(t('Navegación'))}">${tarj('ide', 'code', 'IDE', 'Programa, ejecuta y guarda tus proyectos')}${tarj('planificador', 'map', 'Planificador', 'Organiza hitos, notas y presentaciones')}${tarj('ia?scope=ai', 'wand', 'Asistente IA', 'Usa tu propia clave API para consultar modelos')}${tarj('social', 'chat', 'Social', 'Muro y foro: comparte tu código y habla con otros')}${tarj('biblioteca', 'book', 'Biblioteca', 'Fragmentos, plantillas y ejemplos listos para usar')}</nav>
     <details class="release-board" aria-labelledby="release-title"><summary class="board-head"><span><small>${esc(t('ESTADO DEL PROYECTO'))}</small><b id="release-title">${esc(t('Novedades y seguimiento'))}</b></span><span class="release-summary-end"><span class="release-version">${esc(VERSION)}</span>${ico('back')}</span></summary>
       <div class="board-grid">${bloqueTablero('Corregido', 'board-fixed', TABLERO_VERSION.corregido, t)}${bloqueTablero('Nuevo', 'board-new', TABLERO_VERSION.nuevo, t)}${bloqueTablero('Incidencias conocidas', 'board-issues', TABLERO_VERSION.incidencias, t)}${bloqueTablero('En curso', 'board-progress', TABLERO_VERSION.enCurso, t)}</div>
     </details></section>`;
@@ -85,27 +87,66 @@ export default {
     await datos.localOnly();                                              // espera a que los ajustes estén cargados
 
     /* ---------- Diálogos y hojas ---------- */
-    function capa(clase, cuerpo) {
+    const capasAbiertas = [];
+    let siguienteDialogo = 0;
+    const elementosEnfocables = raiz => [...raiz.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter(e => e.getClientRects().length && !e.closest('[hidden]'));
+    const inertarFondo = valor => ['#view', '#nav', '#campana', '#zx'].forEach(s => { const e = document.querySelector(s); if (e) e.inert = valor; });
+    function capa(clase, cuerpo, alCerrar) {
       const d = document.createElement('div'); d.className = clase; d.innerHTML = cuerpo;
-      const cerrar = v => { d.remove(); removeEventListener('keydown', k); d._fin?.(v); }, k = e => e.key === 'Escape' && cerrar(null);
-      addEventListener('keydown', k); d.addEventListener('click', e => e.target === d && cerrar(null)); document.body.appendChild(d); return { el: d, cerrar };
+      const dialogo = d.querySelector('[role="dialog"]') || d.firstElementChild;
+      if (dialogo) {
+        dialogo.setAttribute('role', 'dialog'); dialogo.setAttribute('aria-modal', 'true');
+        if (!dialogo.hasAttribute('tabindex')) dialogo.setAttribute('tabindex', '-1');
+      }
+      const capaActual = { el: d, dialogo, anterior: document.activeElement, cerrada: false };
+      capasAbiertas.push(capaActual); inertarFondo(true);
+      const cerrar = v => {
+        if (capaActual.cerrada) return;
+        capaActual.cerrada = true;
+        const eraSuperior = capasAbiertas.at(-1) === capaActual;
+        capasAbiertas.splice(capasAbiertas.indexOf(capaActual), 1);
+        removeEventListener('keydown', k); removeEventListener('focusin', f); d.remove();
+        alCerrar?.(v); inertarFondo(capasAbiertas.length > 0);
+        if (eraSuperior) {
+          const superior = capasAbiertas.at(-1), destino = capaActual.anterior?.isConnected ? capaActual.anterior : superior?.dialogo;
+          if (destino && (!superior || superior.dialogo.contains(destino))) destino.focus();
+        }
+      };
+      const k = e => {
+        if (capasAbiertas.at(-1) !== capaActual) return;
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(null); return; }
+        if (e.key !== 'Tab') return;
+        const focos = elementosEnfocables(dialogo);
+        if (!focos.length) { e.preventDefault(); dialogo.focus(); return; }
+        const primero = focos[0], ultimo = focos.at(-1);
+        if (e.shiftKey && (document.activeElement === primero || !dialogo.contains(document.activeElement))) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && (document.activeElement === ultimo || !dialogo.contains(document.activeElement))) { e.preventDefault(); primero.focus(); }
+      };
+      const f = e => { if (capasAbiertas.at(-1) === capaActual && !dialogo.contains(e.target)) (elementosEnfocables(dialogo)[0] || dialogo).focus(); };
+      addEventListener('keydown', k); addEventListener('focusin', f);
+      d.addEventListener('click', e => { if (capasAbiertas.at(-1) === capaActual && e.target === d) cerrar(null); });
+      document.body.appendChild(d);
+      const inicial = dialogo.querySelector('input:not(:disabled),button:not(:disabled),[href],select:not(:disabled),textarea:not(:disabled)') || dialogo;
+      inicial.focus();
+      return { el: d, cerrar };
     }
     function dialogo({ titulo, texto = '', campos = [], ok = 'Aceptar', peligro = false }) {
       return new Promise(res => {
-        const { el, cerrar } = capa('dlg', `<form><h2>${esc(t(titulo))}</h2>${texto ? `<p>${esc(t(texto))}</p>` : ''}${campos.map(c => `<label class="l" for="d_${c.id}">${esc(t(c.label))}</label><input class="campo" id="d_${c.id}" type="${c.tipo || 'text'}" value="${esc(c.valor || '')}" autocomplete="off">`).join('')}
-          <div class="fila"><button type="button" class="btn btn-ghost" data-n>${esc(t('Cancelar'))}</button><button class="btn ${peligro ? 'btn-peligro' : 'btn-primario'}">${esc(t(ok))}</button></div></form>`);
-        el._fin = res; el.querySelector('[data-n]').onclick = () => cerrar(null);
+        const id = `dialogo-${++siguienteDialogo}`;
+        const { el, cerrar } = capa('dlg', `<form role="dialog" aria-labelledby="${id}"><h2 id="${id}">${esc(t(titulo))}</h2>${texto ? `<p>${esc(t(texto))}</p>` : ''}${campos.map(c => `<label class="l" for="d_${c.id}">${esc(t(c.label))}</label><input class="campo" id="d_${c.id}" type="${c.tipo || 'text'}" value="${esc(c.valor || '')}" autocomplete="off">`).join('')}
+          <div class="fila"><button type="button" class="btn btn-ghost" data-n>${esc(t('Cancelar'))}</button><button class="btn ${peligro ? 'btn-peligro' : 'btn-primario'}">${esc(t(ok))}</button></div></form>`, res);
+        el.querySelector('[data-n]').onclick = () => cerrar(null);
         el.querySelector('form').onsubmit = e => { e.preventDefault(); cerrar(Object.fromEntries(campos.map(c => [c.id, el.querySelector('#d_' + c.id).value]))); };
-        el.querySelector('input')?.focus();
       });
     }
     const confirmar = (texto, ok = 'Aceptar', peligro = false) => dialogo({ titulo: texto, ok, peligro }).then(r => !!r);
-    function hoja({ titulo = '', html = '' }) {
-      const { el, cerrar } = capa('hoja-fondo', `<div class="hoja" role="dialog" aria-label="${esc(t(titulo))}"><div class="hoja-cab"><b>${esc(t(titulo))}</b><button class="x" data-x aria-label="${esc(t('Cerrar'))}">${ico('x')}</button></div>${html}</div>`);
+    function hoja({ titulo = '', html = '', alCerrar }) {
+      const id = `dialogo-${++siguienteDialogo}`;
+      const { el, cerrar } = capa('hoja-fondo', `<div class="hoja" role="dialog" aria-labelledby="${id}"><div class="hoja-cab"><h2 id="${id}">${esc(t(titulo))}</h2><button class="x" data-x aria-label="${esc(t('Cerrar'))}">${ico('x')}</button></div>${html}</div>`, alCerrar);
       el.querySelector('[data-x]').onclick = () => cerrar(null); return { el, cerrar };
     }
-    function menu({ titulo, items }) {                                     // items: [{ico,txt,ruta|accion|fn,peligro}]
-      const { el, cerrar } = hoja({ titulo, html: `<div class="lista">${items.map((it, i) => `<button class="item ${it.peligro ? 'peligro' : ''}" data-i="${i}">${ico(it.ico)}<span>${esc(t(it.txt))}</span></button>`).join('')}</div>` });
+    function menu({ titulo, items, alCerrar }) {                                     // items: [{ico,txt,ruta|accion|fn,peligro}]
+      const { el, cerrar } = hoja({ titulo, alCerrar, html: `<div class="lista">${items.map((it, i) => `<button type="button" class="item ${it.peligro ? 'peligro' : ''}" data-i="${i}">${ico(it.ico)}<span>${esc(t(it.txt))}</span></button>`).join('')}</div>` });
       el.addEventListener('click', e => {
         const b = e.target.closest('[data-i]'); if (!b) return; const it = items[+b.dataset.i]; cerrar();
         if (it.fn) it.fn(); else if (it.ruta) app.navigate(it.ruta); else if (it.accion) cuenta()?.[it.accion]?.();
@@ -119,14 +160,26 @@ export default {
     /* ---------- Estructura fija: navegación y campana ---------- */
     const nav = document.createElement('nav'); nav.id = 'nav'; nav.setAttribute('aria-label', t('Navegación'));
     nav.innerHTML = `<button class="n-av" data-n="menu" aria-label="${esc(t('Mis cosas'))}"><span id="n-ini">?</span></button>` + SECCIONES.map(([r, i, x]) => `<button data-r="${r}" aria-label="${esc(t(x))}">${ico(i)}<span>${esc(t(x))}</span></button>`).join('');
-    const campana = document.createElement('button'); campana.id = 'campana'; campana.setAttribute('aria-label', t('Notificaciones')); campana.innerHTML = ico('bell') + '<b id="c-n" hidden></b>';
+    const campana = document.createElement('button'); campana.id = 'campana'; campana.setAttribute('aria-label', t('Notificaciones')); campana.setAttribute('aria-haspopup', 'dialog'); campana.setAttribute('aria-expanded', 'false'); campana.innerHTML = ico('bell') + '<b id="c-n" hidden></b>';
     const salirZen = document.createElement('button'); salirZen.id = 'zx'; salirZen.setAttribute('aria-label', t('Salir del modo Zen')); salirZen.innerHTML = ico('x');
     document.body.append(nav, campana, salirZen);
-    salirZen.onclick = () => modo('zen', false); addEventListener('keydown', e => e.key === 'Escape' && document.body.classList.contains('zen') && modo('zen', false));
-    nav.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r) app.navigate(b.dataset.r); else if (b.dataset.n === 'menu') menu({ titulo: 'Mis cosas', items: itemsMisCosas(cuenta()?.modo(), cuenta()?.usuario()?.admin) }); });
+    salirZen.onclick = () => modo('zen', false); addEventListener('keydown', e => e.key === 'Escape' && !capasAbiertas.length && document.body.classList.contains('zen') && modo('zen', false));
+    const menuCuenta = nav.querySelector('.n-av'); menuCuenta.setAttribute('aria-haspopup', 'dialog'); menuCuenta.setAttribute('aria-expanded', 'false');
+    nav.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.r) app.navigate(b.dataset.r);
+      else if (b.dataset.n === 'menu') {
+        menu({ titulo: 'Mis cosas', items: itemsMisCosas(cuenta()?.modo(), cuenta()?.usuario()?.admin), alCerrar: () => menuCuenta.setAttribute('aria-expanded', 'false') });
+        menuCuenta.setAttribute('aria-expanded', 'true');
+      }
+    });
     campana.onclick = async () => {
-      const nt = app.has('notificaciones') ? app.use('notificaciones') : null, lista = (await nt?.lista()) ?? [];
-      const h = hoja({ titulo: 'Notificaciones', html: lista.length ? `<div class="lista">${lista.map(n => `<a class="item" href="#/${esc(n.ruta || 'inicio')}"><span>${esc(n.texto)}</span><small>${esc(new Date(n.ts).toLocaleString())}</small></a>`).join('')}</div>` : `<p class="vacio">${esc(t('Todo al día'))}</p>` });
+      const nt = app.has('notificaciones') ? app.use('notificaciones') : null;
+      let lista;
+      try { lista = (await nt?.lista()) ?? []; }
+      catch (e) { console.warn('[ui] no se pudieron cargar las notificaciones', e); app.toast(t('No se pudieron cargar las notificaciones')); return; }
+      const h = hoja({ titulo: 'Notificaciones', alCerrar: () => campana.setAttribute('aria-expanded', 'false'), html: lista.length ? `<div class="lista">${lista.map(n => `<a class="item" href="#/${esc(n.ruta || 'inicio')}"><span>${esc(n.texto)}</span><small>${esc(new Date(n.ts).toLocaleString())}</small></a>`).join('')}</div>` : `<p class="vacio">${esc(t('Todo al día'))}</p>` });
+      campana.setAttribute('aria-expanded', 'true');
       h.el.addEventListener('click', e => { if (e.target.closest('a')) h.cerrar(); }); nt?.marcarLeidas();
     };
     const badge = n => { const b = $('#c-n'); if (!b) return; b.hidden = !n; b.textContent = n > 99 ? '99+' : n; };
@@ -134,7 +187,7 @@ export default {
       const m = cuenta()?.modo(), u = cuenta()?.usuario(), nombre = u?.nombre || u?.email || '';
       document.body.classList.toggle('sin-nav', !m || ctx?.name === 'login' || ctx?.name === 'launcher');
       $('#n-ini').textContent = nombre ? nombre[0].toUpperCase() : m ? '·' : '?';
-      const act = ctx?.name; nav.querySelectorAll('[data-r]').forEach(b => b.toggleAttribute('aria-current', b.dataset.r === act));
+      const act = rutaSeccionActiva(ctx?.name); nav.querySelectorAll('[data-r]').forEach(b => { if (b.dataset.r === act) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     }
     bus.on('route', pinta); bus.on('auth:modo', () => pinta({ name: location.hash.slice(2).split(/[/?]/)[0] })); bus.on('notif:count', badge);
     if (globalThis.visualViewport) visualViewport.addEventListener('resize', () => document.body.classList.toggle('teclado', visualViewport.height < innerHeight * 0.75));

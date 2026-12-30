@@ -1044,5 +1044,13 @@ export default {
  "Graphics añade un editor local con Fabric.js y una conexión opcional con Photopea.": "Graphics aggiunge un editor locale Fabric.js e un collegamento opzionale a Photopea.",
  "Editor avanzado local con Fabric.js: objetos de texto, formas, dibujo libre e importación de imágenes.": "Editor avanzato locale con Fabric.js: oggetti di testo, forme, disegno libero e importazione di immagini.",
  "Integración opcional con Photopea para editar una imagen externa y devolverla como nueva capa PNG.": "Integrazione opzionale con Photopea per modificare un’immagine esterna e restituirla come nuovo livello PNG.",
- "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Annulla/ripristina fino a 30 modifiche nell’editor avanzato Fabric.js, con pulsanti o scorciatoie da tastiera."
+ "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Annulla/ripristina fino a 30 modifiche nell’editor avanzato Fabric.js, con pulsanti o scorciatoie da tastiera.",
+ "El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.": "Dopo l’accesso, il Launcher si apre subito; la navigazione mantiene il contesto e le finestre restituiscono il focus.",
+ "Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.": "L’eccesso di larghezza orizzontale su mobile è stato corretto; la cronologia ora aiuta a scegliere un file.",
+ "Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.": "Se apri la cronologia senza selezionare un file, puoi sceglierlo dall’elenco.",
+ "El acceso rápido a Asistente IA abre NoduStudio AI.": "Il collegamento rapido all’assistente IA apre NoduStudio AI.",
+ "Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.": "Accesso, navigazione e finestre di dialogo sono più chiari e coerenti in tutta la Suite.",
+ "Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.": "L’account è stato creato, ma non è stato possibile inviare l’e-mail di verifica. Puoi richiederla di nuovo dal profilo.",
+ "Escribe ELIMINAR o DELETE para confirmar.": "Scrivi ELIMINAR o DELETE per confermare.",
+ "Elige un archivo para consultar o guardar sus versiones.": "Scegli un file per consultare o salvare le sue versioni."
 };

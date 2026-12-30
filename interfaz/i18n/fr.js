@@ -1044,5 +1044,13 @@ export default {
  "Graphics añade un editor local con Fabric.js y una conexión opcional con Photopea.": "Graphics ajoute un éditeur local Fabric.js et une connexion facultative à Photopea.",
  "Editor avanzado local con Fabric.js: objetos de texto, formas, dibujo libre e importación de imágenes.": "Éditeur avancé local avec Fabric.js : objets texte, formes, dessin libre et importation d’images.",
  "Integración opcional con Photopea para editar una imagen externa y devolverla como nueva capa PNG.": "Intégration facultative de Photopea pour modifier une image externe et la renvoyer comme nouveau calque PNG.",
- "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Annulation/rétablissement jusqu’à 30 modifications dans l’éditeur avancé Fabric.js, avec des boutons ou des raccourcis clavier."
+ "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Annulation/rétablissement jusqu’à 30 modifications dans l’éditeur avancé Fabric.js, avec des boutons ou des raccourcis clavier.",
+ "El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.": "Après validation, le Launcher s’ouvre immédiatement ; la navigation conserve le contexte et les boîtes de dialogue restituent le focus.",
+ "Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.": "Le débordement horizontal sur mobile est corrigé ; l’historique sans fichier sélectionné vous aide à en choisir un.",
+ "Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.": "Si vous ouvrez l’historique sans fichier sélectionné, choisissez-en un dans la liste.",
+ "El acceso rápido a Asistente IA abre NoduStudio AI.": "Le raccourci de l’assistant IA ouvre NoduStudio AI.",
+ "Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.": "Les parcours d’accès, de navigation et de dialogue sont plus clairs et cohérents dans toute la Suite.",
+ "Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.": "Votre compte a été créé, mais l’e-mail de vérification n’a pas pu être envoyé. Vous pouvez le demander à nouveau depuis votre profil.",
+ "Escribe ELIMINAR o DELETE para confirmar.": "Saisissez ELIMINAR ou DELETE pour confirmer.",
+ "Elige un archivo para consultar o guardar sus versiones.": "Choisissez un fichier pour consulter ou enregistrer ses versions."
 };

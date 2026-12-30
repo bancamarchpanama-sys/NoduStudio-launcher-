@@ -74,21 +74,25 @@ export default {
         </section>`;
       }
       async function pintarArchivos() {
-        if (!activo || !filesBody) return;
+        if (!activo || !filesBody?.isConnected || !filesCount?.isConnected || !filesPanel?.isConnected) return;
         const tree = await arch()?.arbol(), docs = (await datos.list()).filter(d => !interno(d));
-        if (!tree) return;
+        if (!activo || !tree || !filesBody.isConnected || !filesCount.isConnected || !filesPanel.isConnected) return;
+        const arquitectura = filesView === 'architecture' ? await dibujarArquitectura(tree) : null;
+        if (!activo || !filesBody.isConnected || !filesCount.isConnected || !filesPanel.isConnected) return;
+        const etiquetaVista = $('[data-a=files-architecture] span');
+        if (!etiquetaVista) return;
         filesCount.textContent = `${docs.length} ${t(docs.length === 1 ? 'archivo' : 'archivos')}`;
-        if (filesView === 'architecture') {
-          filesBody.innerHTML = await dibujarArquitectura(tree);
-          $('[data-a=files-architecture] span').textContent = t('Explorador');
+        if (arquitectura !== null) {
+          filesBody.innerHTML = arquitectura;
+          etiquetaVista.textContent = t('Explorador');
         } else {
           filesBody.innerHTML = docs.length ? dibujarRama(tree) : `<div class="files-empty">${ico('file')}<b>${esc(t('Aún no hay archivos'))}</b><small>${esc(t('Crea un archivo para empezar'))}</small></div>`;
-          $('[data-a=files-architecture] span').textContent = t('Arquitectura');
+          etiquetaVista.textContent = t('Arquitectura');
         }
         filesPanel.classList.toggle('open', filesOpen);
         root.classList.toggle('files-open', filesOpen);
         root.classList.toggle('files-hidden', !filesOpen);
-        $('[data-a=archivos]').setAttribute('aria-expanded', String(filesOpen));
+        $('[data-a=archivos]')?.setAttribute('aria-expanded', String(filesOpen));
       }
       function mostrarArchivos(visible = !filesOpen) { filesOpen = visible; pintarArchivos(); }
       root.classList.toggle('nums', !!datos.setting('ide_nums'));

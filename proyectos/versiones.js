@@ -13,6 +13,7 @@
  * Funciones puras exportadas: diff(a,b) resumen(ops) htmlDiff(ops,contexto,t) recortar(lista)
  */
 import { esc } from '../main.js';
+import { META } from './plantillas.js';
 /** 52 -> '52 B', 2048 -> '2.0 KB' */
 export const tam = n => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB');
 export const MAX_VERSIONES = 30, MAX_CHARS = 8e5, AUTO_MS = 5 * 60 * 1000;
@@ -63,6 +64,13 @@ export default {
     bus.on('archivos:cambio', e => { if (e?.borrado) borrar(e.id); });
 
     async function pantalla(el, ctx) {
+      if (!ctx.params[0]) {
+        const documentos = (await datos.list()).filter(d => d.name !== META && !d.name.endsWith('/' + META));
+        const filas = await Promise.all(documentos.map(async d => ({ ...d, versiones: await lista(d.id) })));
+        const cuerpo = filas.length ? `<div class="lista ver-archivos">${filas.map(d => `<a class="item" href="#/versiones/${esc(d.id)}">${ico('file')}<span><b>${esc(d.name)}</b><small>${esc(t(d.versiones.length ? 'Versiones guardadas' : 'Sin versiones todavía'))}</small></span>${ico('back')}</a>`).join('')}</div>` : `<div class="home-empty"><span class="home-empty-icon">${ico('file')}</span><p>${esc(t('Todavía no tienes archivos'))}</p><a class="btn btn-primario" href="#/proyectos">${esc(t('Mis proyectos'))}</a></div>`;
+        el.innerHTML = `<section class="home"><a class="graphics-back" href="#/proyectos">${esc(t('Mis proyectos'))}</a><h1>${esc(t('Historial de versiones'))}</h1><p class="sub">${esc(t('Elige un archivo para consultar o guardar sus versiones.'))}</p>${cuerpo}</section>`;
+        return;
+      }
       const id = +ctx.params[0] || ctx.params[0]; let sel = null, modo = 'actual', vivo = true; const doc = await datos.get(id);
       if (!doc) { el.innerHTML = `<section class="home"><p class="sub">${esc(t('Todavía no tienes archivos'))}</p><a class="btn" href="#/proyectos">${esc(t('Mis proyectos'))}</a></section>`; return; }
       const fecha = ts => new Date(ts).toLocaleString();

@@ -5,7 +5,7 @@ import { AI_VERSION, AI_CHANGES } from './ia/metadata.js';
 import { LABS_VERSION, LABS_CHANGES } from './labs/metadata.js';
 import { conectarPreferencias, preferenciasHTML } from './interfaz/preferencias.js';
 
-export const LAUNCHER_VERSION = '1.0.8 Beta';
+export const LAUNCHER_VERSION = '1.0.9 Beta';
 
 const LAUNCHER_CHANGES = {
   added: [
@@ -22,7 +22,9 @@ const LAUNCHER_CHANGES = {
     'Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.'
   ],
   fixed: [
-    'Se sustituyó la carga del IDE por una carga propia de NoduStudio Suite.'
+    'Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.',
+    'El acceso rápido a Asistente IA abre NoduStudio AI.',
+    'Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.'
   ],
   issues: [],
   progress: []
@@ -114,7 +116,7 @@ function header(cuenta, user, t, onUpdates, app) {
     </a>
     <div class="suite-header-tools">${preferenciasHTML(idiomas, temas, t, esc)}</div>
     <div class="suite-account">${action}
-      <button class="suite-notifications" type="button" data-suite-notifications aria-label="${esc(t('Notificaciones'))}" title="${esc(t('Notificaciones'))}">
+      <button class="suite-notifications" type="button" data-suite-notifications aria-label="${esc(t('Notificaciones'))}" aria-haspopup="dialog" aria-expanded="false" title="${esc(t('Notificaciones'))}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 13h4"/></svg>
         <span class="suite-notification-count" data-suite-notification-count hidden></span>
       </button>
@@ -126,13 +128,13 @@ function header(cuenta, user, t, onUpdates, app) {
 
 function bindHeader(el, cuenta, app, t) {
   const signout = el.querySelector('[data-suite-signout]');
-  signout?.addEventListener('click', () => {
+  signout?.addEventListener('click', async () => {
     signout.disabled = true;
-    cuenta.salir().catch(error => {
+    try { await cuenta.salir(); }
+    catch (error) {
       console.error('[launcher] no se pudo cerrar sesión', error);
       app.toast(t('No se pudo cerrar sesión'));
-      signout.disabled = false;
-    });
+    } finally { signout.disabled = false; }
   });
   const notifications = el.querySelector('[data-suite-notifications]');
   const badge = el.querySelector('[data-suite-notification-count]');
@@ -153,7 +155,8 @@ function bindHeader(el, cuenta, app, t) {
       const html = items.length
         ? `<div class="suite-notification-list">${items.map(item => `<button class="suite-notification-item ${item.leida ? '' : 'is-unread'}" type="button" data-notification-route="${esc(item.ruta)}"><b>${esc(item.modulo || 'Social')}</b><span>${esc(item.texto)}</span><small>${esc(new Date(item.ts).toLocaleString())}</small></button>`).join('')}</div>`
         : `<p class="suite-notification-empty">${esc(t('Todo al día'))}</p>`;
-      const sheet = app.use('ui').hoja({ titulo: t('Notificaciones'), html });
+      const sheet = app.use('ui').hoja({ titulo: t('Notificaciones'), html, alCerrar: () => notifications.setAttribute('aria-expanded', 'false') });
+      notifications.setAttribute('aria-expanded', 'true');
       sheet.el.querySelectorAll('[data-notification-route]').forEach(button => button.addEventListener('click', () => {
         const route = button.dataset.notificationRoute;
         sheet.cerrar();

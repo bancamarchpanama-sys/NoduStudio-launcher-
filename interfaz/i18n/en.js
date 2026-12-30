@@ -1044,5 +1044,13 @@ export default {
  "Graphics añade un editor local con Fabric.js y una conexión opcional con Photopea.": "Graphics adds a local Fabric.js editor and an optional Photopea connection.",
  "Editor avanzado local con Fabric.js: objetos de texto, formas, dibujo libre e importación de imágenes.": "Local advanced editor with Fabric.js: text objects, shapes, freehand drawing, and image import.",
  "Integración opcional con Photopea para editar una imagen externa y devolverla como nueva capa PNG.": "Optional Photopea integration to edit an external image and return it as a new PNG layer.",
- "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Undo/redo up to 30 changes in the Fabric.js advanced editor, using buttons or keyboard shortcuts."
+ "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Undo/redo up to 30 changes in the Fabric.js advanced editor, using buttons or keyboard shortcuts.",
+ "El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.": "Sign-in opens the Launcher immediately; navigation preserves context and dialogs return focus.",
+ "Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.": "Mobile horizontal overflow is fixed, and history without a selected file now guides you to choose one.",
+ "Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.": "If you open history without selecting a file, choose one from the list.",
+ "El acceso rápido a Asistente IA abre NoduStudio AI.": "The AI assistant shortcut opens NoduStudio AI.",
+ "Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.": "Access, navigation and dialogs now follow clearer, more consistent flows across the Suite.",
+ "Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.": "Your account was created, but the verification email could not be sent. You can request it again from your profile.",
+ "Escribe ELIMINAR o DELETE para confirmar.": "Type ELIMINAR or DELETE to confirm.",
+ "Elige un archivo para consultar o guardar sus versiones.": "Choose a file to view or save its versions."
 };

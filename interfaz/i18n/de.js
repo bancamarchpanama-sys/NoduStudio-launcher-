@@ -1044,5 +1044,13 @@ export default {
  "Graphics añade un editor local con Fabric.js y una conexión opcional con Photopea.": "Graphics erhält einen lokalen Fabric.js-Editor und eine optionale Photopea-Verbindung.",
  "Editor avanzado local con Fabric.js: objetos de texto, formas, dibujo libre e importación de imágenes.": "Lokaler erweiterter Editor mit Fabric.js: Textobjekte, Formen, Freihandzeichnen und Bildimport.",
  "Integración opcional con Photopea para editar una imagen externa y devolverla como nueva capa PNG.": "Optionale Photopea-Integration zum Bearbeiten eines externen Bilds und Zurücksenden als neue PNG-Ebene.",
- "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Bis zu 30 Änderungen im Fabric.js-Editor rückgängig machen oder wiederherstellen – per Schaltfläche oder Tastenkürzel."
+ "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Bis zu 30 Änderungen im Fabric.js-Editor rückgängig machen oder wiederherstellen – per Schaltfläche oder Tastenkürzel.",
+ "El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.": "Nach der Anmeldung öffnet sich der Launcher sofort; die Navigation behält den Kontext bei und Dialoge geben den Fokus zurück.",
+ "Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.": "Der horizontale Überlauf auf Mobilgeräten ist behoben; die Versionsübersicht hilft bei der Dateiauswahl.",
+ "Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.": "Wenn du den Versionsverlauf ohne ausgewählte Datei öffnest, kannst du eine aus der Liste auswählen.",
+ "El acceso rápido a Asistente IA abre NoduStudio AI.": "Die KI-Assistent-Verknüpfung öffnet NoduStudio AI.",
+ "Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.": "Zugriff, Navigation und Dialoge sind in der gesamten Suite klarer und konsistenter.",
+ "Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.": "Das Konto wurde erstellt, aber die Bestätigungs-E-Mail konnte nicht gesendet werden. Du kannst sie in deinem Profil erneut anfordern.",
+ "Escribe ELIMINAR o DELETE para confirmar.": "Gib ELIMINAR oder DELETE zur Bestätigung ein.",
+ "Elige un archivo para consultar o guardar sus versiones.": "Wähle eine Datei aus, um ihre Versionen anzusehen oder zu speichern."
 };

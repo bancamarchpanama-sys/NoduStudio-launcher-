@@ -1044,5 +1044,13 @@ export default {
  "Graphics añade un editor local con Fabric.js y una conexión opcional con Photopea.": "Graphics にローカルの Fabric.js エディターと Photopea 連携を追加。",
  "Editor avanzado local con Fabric.js: objetos de texto, formas, dibujo libre e importación de imágenes.": "Fabric.js を使ったローカル高度編集：テキスト、図形、フリードロー、画像の読み込み。",
  "Integración opcional con Photopea para editar una imagen externa y devolverla como nueva capa PNG.": "Photopea で外部画像を編集し、新しい PNG レイヤーとして戻すオプション連携。",
- "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Fabric.js 高度エディターで最大 30 件の変更を、ボタンまたはキーボードショートカットで元に戻す・やり直すことができます。"
+ "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "Fabric.js 高度エディターで最大 30 件の変更を、ボタンまたはキーボードショートカットで元に戻す・やり直すことができます。",
+ "El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.": "ログイン後すぐに Launcher が開きます。ナビゲーションは現在の場所を示し、ダイアログを閉じるとフォーカスが元に戻ります。",
+ "Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.": "モバイルの横方向のはみ出しを修正し、ファイル未選択で履歴を開いたときに選択を案内します。",
+ "Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.": "ファイルを選択せずに履歴を開いた場合は、一覧から選択できます。",
+ "El acceso rápido a Asistente IA abre NoduStudio AI.": "AI アシスタントのショートカットから NoduStudio AI を開きます。",
+ "Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.": "Suite 全体のログイン、ナビゲーション、ダイアログの流れをわかりやすく一貫させました。",
+ "Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.": "アカウントを作成しましたが、確認メールを送信できませんでした。プロフィールから再送できます。",
+ "Escribe ELIMINAR o DELETE para confirmar.": "確認するには ELIMINAR または DELETE と入力してください。",
+ "Elige un archivo para consultar o guardar sus versiones.": "バージョンを確認・保存するファイルを選択してください。"
 };

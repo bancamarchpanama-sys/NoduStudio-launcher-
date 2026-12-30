@@ -1044,5 +1044,13 @@ export default {
  "Graphics añade un editor local con Fabric.js y una conexión opcional con Photopea.": "Graphics 新增本地 Fabric.js 编辑器和可选的 Photopea 连接。",
  "Editor avanzado local con Fabric.js: objetos de texto, formas, dibujo libre e importación de imágenes.": "本地 Fabric.js 高级编辑器：文本对象、形状、自由绘制和图像导入。",
  "Integración opcional con Photopea para editar una imagen externa y devolverla como nueva capa PNG.": "可选 Photopea 集成，可编辑外部图像并以新的 PNG 图层返回。",
- "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "在 Fabric.js 高级编辑器中通过按钮或键盘快捷键撤销/重做最多 30 项更改。"
+ "Deshacer/rehacer de hasta 30 cambios en el editor avanzado Fabric.js, con botones y atajos de teclado.": "在 Fabric.js 高级编辑器中通过按钮或键盘快捷键撤销/重做最多 30 项更改。",
+ "El acceso abre el Launcher de inmediato; la navegación conserva el contexto y los diálogos devuelven el foco.": "登录后立即打开 Launcher；导航会保留当前位置，关闭对话框后焦点会返回原处。",
+ "Se corrigen desbordamientos horizontales en móvil y se guía la selección cuando se abre el historial sin archivo.": "修复了移动端的横向溢出，并在未选择文件时打开历史记录后引导用户选择文件。",
+ "Si abres el historial sin seleccionar un archivo, puedes elegirlo desde una lista.": "未选择文件而打开历史记录时，可以从列表中选择文件。",
+ "El acceso rápido a Asistente IA abre NoduStudio AI.": "AI 助手快捷入口会打开 NoduStudio AI。",
+ "Flujos de acceso, navegación y diálogos más claros y coherentes en toda la Suite.": "整个 Suite 的登录、导航和对话框流程更加清晰一致。",
+ "Cuenta creada, pero no se pudo enviar el correo de verificación. Puedes volver a solicitarlo desde tu perfil.": "账户已创建，但无法发送验证邮件。你可以在个人资料中重新请求发送。",
+ "Escribe ELIMINAR o DELETE para confirmar.": "请输入 ELIMINAR 或 DELETE 以确认。",
+ "Elige un archivo para consultar o guardar sus versiones.": "选择要查看或保存版本的文件。"
 };

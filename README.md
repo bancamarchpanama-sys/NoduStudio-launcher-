@@ -24,6 +24,12 @@ El foro y la biblioteca son compartidos. Las conexiones externas que no estén i
 
 El acceso admite Google, correo y modo sin cuenta. El Launcher ofrece selectores globales de idioma y tema; Ajustes también mantiene preferencias generales y opciones independientes del IDE y Graphics. Google Drive solo se autoriza desde Graphics tras una acción explícita para guardar una exportación PNG; iniciar sesión con Google no concede permisos de Drive.
 
+## Experiencia y versiones actuales
+
+El Launcher está en **1.0.9 Beta** y el IDE en **1.1.7 Beta**; cada producto conserva su ciclo de versión. Tras autenticarse, la aplicación abre el Launcher de inmediato, sin una pantalla de bienvenida temporizada. Desde ahí se elige un producto; los accesos del Inicio muestran el contexto correcto (incluido NoduStudio AI), y las secciones internas mantienen activa la categoría correspondiente en la navegación.
+
+Los menús y diálogos compartidos usan semántica modal, limitan el foco al contenido abierto, admiten `Escape`, bloquean la interacción de fondo y devuelven el foco al control que los abrió. En móvil, las barras de herramientas pueden desplazarse dentro de su área sin ensanchar la página y los selectores de color de Ajustes tienen un área táctil visible. El historial de versiones ofrece una lista seleccionable cuando aún no se ha indicado un archivo. Estas mejoras y sus límites se documentan en `LEEME.md` y en **Versiones y novedades** dentro de la app; la interfaz está disponible en ocho idiomas (español y siete diccionarios de traducción).
+
 ## Sincronización y copias
 
 En el Launcher, el panel **Sincronizador local** muestra los archivos de texto pendientes y los agrupa por proyecto. **Sincronizar todo** es una acción manual: requiere sesión, conexión y que no esté activo el modo solo local. No se suben cambios automáticamente.
@@ -35,7 +41,9 @@ Los puntos de recuperación de Graphics se guardan en este dispositivo. Conserva
 ## Documentación dentro de la app
 
 - En la cabecera del Launcher, **Versiones y novedades** presenta la versión, novedades, correcciones, incidencias y trabajo en curso de cada producto disponible.
+- En el acceso, **Versiones y novedades de esta versión** también resume los cambios relevantes de la experiencia compartida.
 - En la pantalla principal del Launcher, **Sincronizador local** explica y ejecuta la sincronización o exportación de los archivos del IDE.
+- En cualquier producto, los menús y diálogos compartidos devuelven el foco al control que los abrió al cerrarse.
 - En Graphics, los controles **Crear punto de recuperación** y **Versiones guardadas** están en el panel de herramientas; el diálogo confirma antes de restaurar.
 - **NoduStudio Labs** analiza los proyectos web locales, ofrece vista previa aislada y exige confirmar antes de publicar archivos en un servicio externo.
 - Esta guía describe el alcance general. [`LEEME.md`](LEEME.md) documenta configuración, almacenamiento, desarrollo, publicación y funciones detalladas.
